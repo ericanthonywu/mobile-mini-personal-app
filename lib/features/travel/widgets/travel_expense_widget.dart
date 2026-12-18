@@ -379,7 +379,7 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Enable Travel Mode above before your next trip to log all travel spending automatically.',
+              'Enable Travel Mode before your next trip to log all travel spending automatically.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
             ),

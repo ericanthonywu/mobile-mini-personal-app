@@ -85,7 +85,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
           slivers: [
             _buildAppBar(context, ref),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   // Last synced status indicator pill
@@ -140,10 +140,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                         : const SizedBox.shrink(),
                     orElse: () => const SizedBox.shrink(),
                   ),
-
-                  // Travel Mode quick toggle
-                  const TravelModeCard(),
-                  const SizedBox(height: 16),
 
                   // Today's Spending Summary (Daily Spending & Top 5)
                   _TappableCard(
@@ -296,6 +292,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                     error: (_, __) => const SizedBox.shrink(),
                     data: (budget) => _ExpenseComparisonCard(budget: budget),
                   ),
+                  const SizedBox(height: 20),
+
+                  // Travel Mode toggle
+                  const TravelModeCard(),
                 ]),
               ),
             ),
@@ -1045,7 +1045,8 @@ class _SyncFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FloatingActionButton.extended(
+    return FloatingActionButton(
+      tooltip: pollState.isPolling ? 'Syncing...' : 'Sync BCA',
       onPressed: pollState.isPolling
           ? null
           : () async {
@@ -1080,23 +1081,16 @@ class _SyncFab extends StatelessWidget {
               }
             },
       backgroundColor: AppColors.primary,
+      foregroundColor: Colors.white,
       elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      icon: pollState.isPolling
+      shape: const CircleBorder(),
+      child: pollState.isPolling
           ? const SizedBox(
-              width: 18,
-              height: 18,
+              width: 22,
+              height: 22,
               child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
             )
-          : const Icon(Icons.sync_rounded, color: Colors.white),
-      label: Text(
-        pollState.isPolling ? 'Syncing...' : 'Sync BCA',
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.3,
-        ),
-      ),
+          : const Icon(Icons.sync_rounded, color: Colors.white, size: 24),
     );
   }
 }
