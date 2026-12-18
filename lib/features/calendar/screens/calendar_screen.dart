@@ -7,7 +7,6 @@ import 'package:expense_tracker/core/theme/app_colors.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/calendar/models/calendar_model.dart';
 import 'package:expense_tracker/features/calendar/providers/calendar_provider.dart';
-import 'package:expense_tracker/features/transactions/models/transaction_model.dart';
 import 'package:expense_tracker/features/transactions/providers/transaction_provider.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
@@ -22,21 +21,21 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   static const List<String> _dayNames = [
-    'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
   ];
 
   static const List<String> _weekDayLabels = [
-    'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
   ];
 
   static const List<String> _monthNames = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
   ];
 
   static const List<String> _monthShortNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
   ];
 
   String _formatDateKey(DateTime dt) {
@@ -77,14 +76,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                 onPressed: () => Navigator.of(context).maybePop(),
-                tooltip: 'Kembali',
+                tooltip: 'Back',
               )
             : null,
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Kalender Pengeluaran',
+              'Expense Calendar',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -93,7 +92,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
             ),
             Text(
-              'Harian, Bulanan & Rata-rata Tahunan',
+              'Daily, Monthly & Yearly Averages',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -106,7 +105,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _refreshCurrentView,
-            tooltip: 'Segarkan',
+            tooltip: 'Refresh',
           ),
           const SizedBox(width: 8),
         ],
@@ -239,7 +238,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Transaksi Hari Ini (${daily.transactionCount})',
+                      'Transactions (${daily.transactionCount})',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -249,7 +248,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     if (daily.transactionCount > 0)
                       TextButton.icon(
                         onPressed: () {
-                          // Jump to Transaksi screen with date filter
+                          // Jump to Transactions screen with date filter
                           final from = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, 0, 0, 0);
                           final to = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, 23, 59, 59, 999);
                           final label = daily.formattedDate;
@@ -264,7 +263,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           context.go('/transactions');
                         },
                         icon: const Icon(Icons.open_in_new_rounded, size: 13),
-                        label: const Text('Buka di Transaksi'),
+                        label: const Text('Open in Transactions'),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.secondary,
                           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -310,7 +309,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ref.read(selectedCalendarDateProvider.notifier).state =
                   selectedDate.subtract(const Duration(days: 1));
             },
-            tooltip: 'Hari Sebelumnya',
+            tooltip: 'Previous Day',
           ),
           InkWell(
             onTap: () async {
@@ -373,7 +372,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       border: Border.all(color: AppColors.primaryLight, width: 0.8),
                     ),
                     child: const Text(
-                      'Hari Ini',
+                      'Today',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -389,7 +388,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ref.read(selectedCalendarDateProvider.notifier).state =
                       selectedDate.add(const Duration(days: 1));
                 },
-                tooltip: 'Hari Berikutnya',
+                tooltip: 'Next Day',
               ),
             ],
           ),
@@ -446,7 +445,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isToday ? 'Pengeluaran Hari Ini' : 'Pengeluaran Harian',
+                    isToday ? "Today's Spending" : 'Daily Spending',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -463,7 +462,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  '${daily.transactionCount} Transaksi',
+                  '${daily.transactionCount} ${daily.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -501,10 +500,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               Expanded(
                 child: Text(
                   daily.totalSpent == 0
-                      ? 'Hari bebas pengeluaran! Rata-rata harian bulan ini: ${CurrencyFormatter.compact(daily.monthDailyAverage)}'
+                      ? 'Zero-spend day! Daily avg this month: ${CurrencyFormatter.compact(daily.monthDailyAverage)}'
                       : (isAboveAvg
-                          ? '+${CurrencyFormatter.compact(diffFromAvg)} dari rata-rata harian (${CurrencyFormatter.compact(daily.monthDailyAverage)})'
-                          : '${CurrencyFormatter.compact(diffFromAvg.abs())} lebih hemat dari rata-rata harian (${CurrencyFormatter.compact(daily.monthDailyAverage)})'),
+                          ? '+${CurrencyFormatter.compact(diffFromAvg)} above daily average (${CurrencyFormatter.compact(daily.monthDailyAverage)})'
+                          : '${CurrencyFormatter.compact(diffFromAvg.abs())} below daily average (${CurrencyFormatter.compact(daily.monthDailyAverage)})'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -535,7 +534,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           Icon(Icons.event_available_rounded, size: 44, color: AppColors.textDisabled),
           SizedBox(height: 12),
           Text(
-            'Tidak Ada Pengeluaran',
+            'No Spending',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -544,7 +543,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
           SizedBox(height: 4),
           Text(
-            'Tidak ada transaksi yang tercatat pada tanggal ini.',
+            'No transactions recorded on this date.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
@@ -634,7 +633,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               }
               ref.read(selectedCalendarGridDayProvider.notifier).state = null;
             },
-            tooltip: 'Bulan Sebelumnya',
+            tooltip: 'Previous Month',
           ),
           Text(
             '${_monthNames[month - 1]} $year',
@@ -656,7 +655,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               }
               ref.read(selectedCalendarGridDayProvider.notifier).state = null;
             },
-            tooltip: 'Bulan Berikutnya',
+            tooltip: 'Next Month',
           ),
         ],
       ),
@@ -704,7 +703,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Total Bulan ${monthly.monthName}',
+                    'Total for ${monthly.monthName}',
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -721,7 +720,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  '${monthly.transactionCount} Transaksi',
+                  '${monthly.transactionCount} ${monthly.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -742,12 +741,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          // 3 Metrics: Rata-rata harian, Hari aktif, Hari tertinggi
+          // 3 Metrics: Daily avg, Active days, Peak day
           Row(
             children: [
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Rata-rata / Hari',
+                  label: 'Avg / Day',
                   value: CurrencyFormatter.compact(monthly.averageDailySpent),
                   icon: Icons.bar_chart_rounded,
                   iconColor: AppColors.secondary,
@@ -756,8 +755,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Hari Aktif',
-                  value: '${monthly.activeDays} hari',
+                  label: 'Active Days',
+                  value: '${monthly.activeDays} ${monthly.activeDays == 1 ? 'day' : 'days'}',
                   icon: Icons.event_repeat_rounded,
                   iconColor: AppColors.primaryLight,
                 ),
@@ -765,9 +764,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Hari Tertinggi',
+                  label: 'Peak Day',
                   value: monthly.highestDay != null
-                      ? 'Tgl ${monthly.highestDay!.day} (${CurrencyFormatter.compact(monthly.highestDay!.amount)})'
+                      ? 'Day ${monthly.highestDay!.day} (${CurrencyFormatter.compact(monthly.highestDay!.amount)})'
                       : '-',
                   icon: Icons.trending_up_rounded,
                   iconColor: AppColors.warning,
@@ -845,10 +844,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
       child: Column(
         children: [
-          // Weekday header row (Sen, Sel, Rab, Kam, Jum, Sab, Min)
+          // Weekday header row (Mon..Sun)
           Row(
             children: _weekDayLabels.map((lbl) {
-              final isWeekend = lbl == 'Sab' || lbl == 'Min';
+              final isWeekend = lbl == 'Sat' || lbl == 'Sun';
               return Expanded(
                 child: Center(
                   child: Text(
@@ -1000,7 +999,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Ketuk salah satu tanggal di kalender untuk melihat daftar transaksinya.',
+                'Tap any date on the calendar to view its transactions.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ),
@@ -1046,7 +1045,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Total: ${CurrencyFormatter.format(dayTotal)} • ${dayTxs.length} Transaksi',
+                      'Total: ${CurrencyFormatter.format(dayTotal)} • ${dayTxs.length} ${dayTxs.length == 1 ? 'Transaction' : 'Transactions'}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1063,7 +1062,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ref.read(selectedCalendarModeProvider.notifier).state = CalendarViewMode.daily;
                 },
                 icon: const Icon(Icons.open_in_full_rounded, size: 12),
-                label: const Text('Mode Harian', style: TextStyle(fontSize: 11)),
+                label: const Text('Daily View', style: TextStyle(fontSize: 11)),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   visualDensity: VisualDensity.compact,
@@ -1082,7 +1081,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: Text(
-                  'Tidak ada transaksi pada tanggal ini.',
+                  'No transactions recorded on this date.',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 ),
               ),
@@ -1147,7 +1146,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Rincian Pengeluaran 12 Bulan',
+                      '12-Month Breakdown',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -1155,7 +1154,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                     ),
                     Text(
-                      'Ketuk bulan untuk detail',
+                      'Tap a month for details',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary.withValues(alpha: 0.8),
@@ -1192,14 +1191,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               HapticFeedback.selectionClick();
               ref.read(selectedCalendarYearProvider.notifier).state = year - 1;
             },
-            tooltip: 'Tahun Sebelumnya',
+            tooltip: 'Previous Year',
           ),
           Row(
             children: [
               const Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primaryLight),
               const SizedBox(width: 8),
               Text(
-                'Tahun $year',
+                'Year $year',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -1214,7 +1213,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               HapticFeedback.selectionClick();
               ref.read(selectedCalendarYearProvider.notifier).state = year + 1;
             },
-            tooltip: 'Tahun Berikutnya',
+            tooltip: 'Next Year',
           ),
         ],
       ),
@@ -1263,7 +1262,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'Rata-rata Pengeluaran Bulanan',
+                    'Average Monthly Spending',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -1309,7 +1308,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
               const SizedBox(width: 6),
               const Text(
-                '/ bulan',
+                '/ month',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -1320,7 +1319,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Dihitung dari total ${CurrencyFormatter.compact(yearly.totalSpent)} dibagi ${yearly.elapsedMonths} bulan.',
+            'Calculated from ${CurrencyFormatter.compact(yearly.totalSpent)} across ${yearly.elapsedMonths} ${yearly.elapsedMonths == 1 ? 'month' : 'months'}.',
             style: const TextStyle(
               fontSize: 11,
               color: AppColors.textSecondary,
@@ -1330,12 +1329,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           const Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 16),
 
-          // Secondary metrics: Total Tahunan, Bulan Tertinggi, Bulan Terhemat
+          // Secondary metrics: Annual Total, Highest Month, Lowest Month
           Row(
             children: [
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Total Setahun',
+                  label: 'Annual Total',
                   value: CurrencyFormatter.compact(yearly.totalSpent),
                   icon: Icons.account_balance_wallet_rounded,
                   iconColor: AppColors.primaryLight,
@@ -1344,7 +1343,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Bulan Tertinggi',
+                  label: 'Highest Month',
                   value: yearly.highestMonth != null
                       ? '${yearly.highestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.highestMonth!.amount)})'
                       : '-',
@@ -1355,7 +1354,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMiniStat(
-                  label: 'Bulan Terhemat',
+                  label: 'Lowest Month',
                   value: yearly.lowestMonth != null
                       ? '${yearly.lowestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.lowestMonth!.amount)})'
                       : '-',
@@ -1437,7 +1436,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               ),
                             ),
                             Text(
-                              '${m.transactionCount} Transaksi',
+                              '${m.transactionCount} ${m.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSecondary,

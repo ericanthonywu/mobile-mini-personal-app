@@ -141,13 +141,13 @@ class _MainShellState extends State<MainShell>
               icon: Icon(currentIndex == 1
                   ? Icons.receipt_long_rounded
                   : Icons.receipt_long_outlined),
-              label: 'Transaksi',
+              label: 'Transactions',
             ),
             BottomNavigationBarItem(
               icon: Icon(currentIndex == 2
                   ? Icons.calendar_month_rounded
                   : Icons.calendar_month_outlined),
-              label: 'Kalender',
+              label: 'Calendar',
             ),
             BottomNavigationBarItem(
               icon: Icon(currentIndex == 3

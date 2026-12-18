@@ -25,7 +25,7 @@ class _FakeNavigationShellState extends State<_FakeNavigationShell> {
 }
 
 void main() {
-  testWidgets('MainShell displays exactly 4 navigation tabs: Dashboard, Transaksi, Kalender, Breakdown',
+  testWidgets('MainShell displays exactly 4 navigation tabs: Dashboard, Transactions, Calendar, Breakdown',
       (WidgetTester tester) async {
     const fakeShell = _FakeNavigationShell(currentIndex: 0);
 
@@ -41,8 +41,8 @@ void main() {
     final bottomNav = tester.widget<BottomNavigationBar>(bottomNavFinder);
     expect(bottomNav.items.length, 4);
     expect(bottomNav.items[0].label, 'Dashboard');
-    expect(bottomNav.items[1].label, 'Transaksi');
-    expect(bottomNav.items[2].label, 'Kalender');
+    expect(bottomNav.items[1].label, 'Transactions');
+    expect(bottomNav.items[2].label, 'Calendar');
     expect(bottomNav.items[3].label, 'Breakdown');
 
     // Confirm that old removed tabs stay removed

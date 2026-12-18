@@ -29,6 +29,10 @@ class AppColors {
   static const Color aiGradientStart = Color(0xFF6366F1);
   static const Color aiGradientEnd = Color(0xFFA855F7);
 
+  // Travel Accent
+  static const Color travel = Color(0xFFFF9F43);
+  static const Color travelLight = Color(0xFFFFBE76);
+
   // Text
   static const Color textPrimary = Color(0xFFF8FAFC);
   static const Color textSecondary = Color(0xFF94A3B8);
@@ -46,6 +50,7 @@ class AppColors {
     Color(0xFF4ECDC4), // Online Shopping
     Color(0xFF45B7D1), // Online Groceries
     Color(0xFF96CEB4), // Offline Groceries
+    Color(0xFFFF9F43), // Travel
     Color(0xFF95A5A6), // Others
     Color(0xFFFF8B94),
     Color(0xFFFFDAC1),

@@ -23,11 +23,11 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
   bool _isSummaryExpanded = false;
 
   final List<({String key, String label})> _periods = const [
-    (key: 'week', label: 'Minggu Ini'),
-    (key: 'month', label: 'Bulan Ini'),
-    (key: 'last_month', label: 'Bulan Lalu'),
-    (key: '3_months', label: '3 Bulan'),
-    (key: 'all', label: 'Semua'),
+    (key: 'week', label: 'This Week'),
+    (key: 'month', label: 'This Month'),
+    (key: 'last_month', label: 'Last Month'),
+    (key: '3_months', label: '3 Months'),
+    (key: 'all', label: 'All Time'),
   ];
 
   @override
@@ -44,7 +44,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Breakdown Pengeluaran',
+              'Expense Breakdown',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -53,7 +53,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ),
             ),
             Text(
-              'Analisis Kategori & AI Summary',
+              'Category Analytics & AI Summary',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -64,7 +64,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Kategorikan Transaksi dengan AI',
+            tooltip: 'Auto-categorize with AI',
             icon: aiCatState.isCategorizing
                 ? const SizedBox(
                     width: 20,
@@ -80,7 +80,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 : () => _handleAiCategorizeAll(context),
           ),
           IconButton(
-            tooltip: 'Segarkan Data',
+            tooltip: 'Refresh Data',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () {
               HapticFeedback.lightImpact();
@@ -276,7 +276,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 Icon(Icons.auto_awesome_rounded, color: AppColors.aiPurple, size: 20),
                 SizedBox(width: 8),
                 Text(
-                  'Menganalisis data pengeluaran dengan AI...',
+                  'Analyzing spending data with AI...',
                   style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
               ],
@@ -291,13 +291,13 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             const SizedBox(width: 10),
             const Expanded(
               child: Text(
-                'AI Summary belum tersedia untuk periode ini.',
+                'AI Summary is not available for this period.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ),
             TextButton(
               onPressed: () => ref.invalidate(aiSummaryProvider(selectedPeriod)),
-              child: const Text('Coba Lagi'),
+              child: const Text('Try Again'),
             ),
           ],
         ),
@@ -306,17 +306,17 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
           final (badgeColor, badgeText, badgeIcon) = switch (ai.healthScore) {
             'critical' => (
                 AppColors.error,
-                'Waspada Anggaran',
+                'Over Budget',
                 Icons.warning_amber_rounded
               ),
             'caution' => (
                 AppColors.warning,
-                'Perlu Pengawasan',
+                'Watch Spending',
                 Icons.error_outline_rounded
               ),
             _ => (
                 AppColors.success,
-                'Keuangan Terkendali',
+                'On Track',
                 Icons.check_circle_outline_rounded
               ),
           };
@@ -414,7 +414,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                     padding: EdgeInsets.zero,
                   ),
                   child: Text(
-                    _isSummaryExpanded ? 'Tutup Narasi' : 'Selengkapnya',
+                    _isSummaryExpanded ? 'Show Less' : 'Read More',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -428,7 +428,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               if (ai.keyInsights.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 const Text(
-                  'Sorotan Penting:',
+                  'Key Highlights:',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -471,7 +471,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               if (_isSummaryExpanded && ai.recommendations.isNotEmpty) ...[
                 const Divider(color: AppColors.divider, height: 20),
                 const Text(
-                  '💡 Rekomendasi Penghematan:',
+                  '💡 Saving Tips:',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -544,7 +544,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Tanya / Reply AI Financial Advisor...',
+                          'Ask AI Financial Advisor...',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -570,18 +570,18 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 child: Row(
                   children: [
                     _buildAdvisorQuickChip(
-                      '💡 Cara hemat Food?',
-                      'Bagaimana cara menghemat pengeluaran kategori Food bulan ini?',
+                      '💡 Save on Food?',
+                      'How can I reduce my Food spending this month?',
                     ),
                     const SizedBox(width: 6),
                     _buildAdvisorQuickChip(
-                      '📊 Evaluasi Budget',
-                      'Apakah pengeluaran saya bulan ini masih dalam batas aman budget?',
+                      '📊 Budget Check',
+                      'Is my spending this month still safely within budget?',
                     ),
                     const SizedBox(width: 6),
                     _buildAdvisorQuickChip(
-                      '🔍 Merchant Terboros',
-                      'Merchant apa yang pengeluarannya paling besar dan sering?',
+                      '🔍 Top Merchants',
+                      'Which merchants am I spending the most at?',
                     ),
                   ],
                 ),
@@ -637,7 +637,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   size: 48, color: AppColors.textDisabled),
               SizedBox(height: 12),
               Text(
-                'Belum ada transaksi pada periode ini',
+                'No transactions in this period',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -646,7 +646,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ),
               SizedBox(height: 4),
               Text(
-                'Transaksi BCA yang tercatat akan otomatis dikelompokkan ke dalam kategori.',
+                'Recorded BCA transactions will be automatically grouped into categories.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
@@ -720,7 +720,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${data.uncategorizedCount} Transaksi Tanpa Kategori',
+                      '${data.uncategorizedCount} Uncategorized ${data.uncategorizedCount == 1 ? 'Transaction' : 'Transactions'}',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -769,8 +769,8 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   : const Icon(Icons.auto_awesome_rounded, size: 16),
               label: Text(
                 aiState.isCategorizing
-                    ? 'Mengkategorikan...'
-                    : 'Kategorikan Otomatis dengan AI',
+                    ? 'Categorizing...'
+                    : 'Auto-Categorize with AI',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
             ),
@@ -802,7 +802,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Distribusi Pengeluaran',
+                'Spending Distribution',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -873,7 +873,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                     Text(
                       activeItem != null
                           ? activeItem.categoryName
-                          : 'Total Belanja',
+                          : 'Total Spent',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -966,7 +966,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Rincian per Kategori',
+                'Category Breakdown',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -975,7 +975,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 ),
               ),
               Text(
-                '${data.categories.length} Kategori',
+                '${data.categories.length} ${data.categories.length == 1 ? 'Category' : 'Categories'}',
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
@@ -1052,7 +1052,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${cat.transactionCount} transaksi • Rata-rata ${CurrencyFormatter.compact(cat.averageAmount)}',
+                                  '${cat.transactionCount} tx • Avg ${CurrencyFormatter.compact(cat.averageAmount)}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: AppColors.textSecondary,
@@ -1130,7 +1130,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   color: AppColors.secondary, size: 18),
               SizedBox(width: 8),
               Text(
-                'Top Merchant Pengeluaran',
+                'Top Merchants',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -1173,7 +1173,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                           ),
                         ),
                         Text(
-                          '${m.count} transaksi',
+                          '${m.count} ${m.count == 1 ? 'transaction' : 'transactions'}',
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textSecondary,
@@ -1254,7 +1254,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       Column(
                         children: [
                           const Text(
-                            'Total Belanja',
+                            'Total Spent',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary,
@@ -1274,7 +1274,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       Column(
                         children: [
                           const Text(
-                            'Frekuensi',
+                            'Frequency',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary,
@@ -1282,7 +1282,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${category.transactionCount} kali',
+                            '${category.transactionCount}x',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -1294,7 +1294,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       Column(
                         children: [
                           const Text(
-                            'Porsi Anggaran',
+                            'Share',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary,
@@ -1337,13 +1337,13 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                              'Filter diterapkan: ${category.categoryName} di tab Transaksi'),
+                              'Filter applied: ${category.categoryName} in Transactions'),
                           duration: const Duration(seconds: 2),
                         ),
                       );
                     },
                     child: const Text(
-                      'Lihat Semua Transaksi di Tab Transaksi',
+                      'View All in Transactions',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -1368,7 +1368,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     if (count > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('✨ Berhasil mengkategorikan $count transaksi dengan AI!'),
+          content: Text('✨ Categorized $count transaction(s) with AI!'),
           backgroundColor: AppColors.success,
         ),
       );
@@ -1390,7 +1390,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               color: AppColors.error, size: 36),
           const SizedBox(height: 12),
           Text(
-            'Gagal memuat rincian kategori: $error',
+            'Failed to load category breakdown: $error',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
           ),
@@ -1398,7 +1398,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
           ElevatedButton(
             onPressed: () =>
                 ref.invalidate(categoryBreakdownProvider(selectedPeriod)),
-            child: const Text('Coba Lagi'),
+            child: const Text('Try Again'),
           ),
         ],
       ),

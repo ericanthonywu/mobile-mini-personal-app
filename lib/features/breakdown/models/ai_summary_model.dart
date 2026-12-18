@@ -48,7 +48,7 @@ class AiExpenseSummaryResponse {
   factory AiExpenseSummaryResponse.fromJson(Map<String, dynamic> json) {
     return AiExpenseSummaryResponse(
       period: json['period'] as String? ?? 'month',
-      label: json['label'] as String? ?? 'Bulan Ini',
+      label: json['label'] as String? ?? 'This Month',
       totalSpent: (json['totalSpent'] as num?)?.toInt() ?? 0,
       totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
       ai: AiSummaryData.fromJson(json['ai'] as Map<String, dynamic>? ?? {}),

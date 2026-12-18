@@ -14,8 +14,8 @@ void main() {
       mode: 'monthly',
       year: now.year,
       month: now.month,
-      monthName: 'Oktober',
-      formattedMonthYear: 'Oktober ${now.year}',
+      monthName: 'October',
+      formattedMonthYear: 'October ${now.year}',
       totalSpent: 4250000,
       transactionCount: 24,
       activeDays: 14,
@@ -41,12 +41,12 @@ void main() {
       transactionCount: 220,
       elapsedMonths: 10,
       averageMonthlySpent: 4250000, // avg monthly
-      highestMonth: const CalendarMonthExtreme(month: 7, monthName: 'Juli', amount: 5500000),
-      lowestMonth: const CalendarMonthExtreme(month: 2, monthName: 'Februari', amount: 2000000),
+      highestMonth: const CalendarMonthExtreme(month: 7, monthName: 'July', amount: 5500000),
+      lowestMonth: const CalendarMonthExtreme(month: 2, monthName: 'February', amount: 2000000),
       months: [
         const CalendarYearMonth(
           month: 1,
-          monthName: 'Januari',
+          monthName: 'January',
           shortName: 'Jan',
           totalSpent: 3800000,
           transactionCount: 20,
@@ -61,7 +61,7 @@ void main() {
       date: '${now.year}-10-18',
       dayOfWeek: 7,
       dayName: 'Sunday',
-      formattedDate: '18 Oktober ${now.year}',
+      formattedDate: '18 October ${now.year}',
       totalSpent: 320000,
       realSpent: 320000,
       transactionCount: 3,
@@ -89,29 +89,29 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify AppBar title
-    expect(find.text('Kalender Pengeluaran'), findsOneWidget);
+    expect(find.text('Expense Calendar'), findsOneWidget);
 
     // Verify all 3 mode switches exist
-    expect(find.text('Harian'), findsOneWidget);
-    expect(find.text('Bulanan'), findsOneWidget);
-    expect(find.text('Tahunan'), findsOneWidget);
+    expect(find.text('Daily'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('Yearly'), findsOneWidget);
 
-    // Default is Bulanan (Monthly see monthly)
-    expect(find.textContaining('Total Bulan'), findsOneWidget);
-    expect(find.textContaining('Rata-rata / Hari'), findsOneWidget);
+    // Default is Monthly
+    expect(find.textContaining('Total for'), findsOneWidget);
+    expect(find.textContaining('Avg / Day'), findsOneWidget);
 
-    // Tap 'Tahunan' mode ("yearly see avg monthly")
-    await tester.tap(find.text('Tahunan'));
+    // Tap 'Yearly' mode
+    await tester.tap(find.text('Yearly'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rata-rata Pengeluaran Bulanan'), findsOneWidget);
+    expect(find.text('Average Monthly Spending'), findsOneWidget);
     expect(find.text('AVG MONTHLY'), findsOneWidget);
-    expect(find.text('/ bulan'), findsOneWidget);
+    expect(find.text('/ month'), findsOneWidget);
 
-    // Tap 'Harian' mode ("daily see daily")
-    await tester.tap(find.text('Harian'));
+    // Tap 'Daily' mode
+    await tester.tap(find.text('Daily'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Pengeluaran Hari'), findsOneWidget);
+    expect(find.text("Today's Spending"), findsOneWidget);
   });
 }

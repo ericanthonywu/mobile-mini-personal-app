@@ -36,10 +36,10 @@ class AiAdvisorChatNotifier extends StateNotifier<AiAdvisorChatState> {
   final Ref _ref;
 
   static const List<String> defaultSuggestions = [
-    'Bagaimana kondisi budget saya bulan ini?',
-    'Kategori apa yang paling banyak pengeluarannya?',
-    'Tips menghemat pengeluaran kategori Food',
-    'Merchant apa yang paling sering saya kunjungi?',
+    'How is my budget looking this month?',
+    'Which category has the highest spending?',
+    'Tips to reduce my Food spending',
+    'Which merchants do I spend the most at?',
   ];
 
   AiAdvisorChatNotifier(this._ref)
@@ -50,7 +50,7 @@ class AiAdvisorChatNotifier extends StateNotifier<AiAdvisorChatState> {
                 id: 'welcome',
                 role: 'assistant',
                 content:
-                    'Halo Eric! Saya **AI Financial Advisor** pribadimu. Saya terhubung langsung dengan data transaksi kartu kredit BCA dan anggaranmu.\n\nKamu bisa bertanya apa saja seputar pengeluaran, evaluasi budget, atau strategi penghematan. Ada yang ingin kamu diskusikan?',
+                    "Hi Eric! I'm your personal **AI Financial Advisor**, connected directly to your BCA credit card transactions and budgets.\n\nAsk me anything about your spending, budget status, travel costs, or saving strategies. What would you like to explore?",
                 suggestions: defaultSuggestions,
                 timestamp: DateTime.now(),
               ),
@@ -133,7 +133,7 @@ class AiAdvisorChatNotifier extends StateNotifier<AiAdvisorChatState> {
         id: 'err_${DateTime.now().millisecondsSinceEpoch}',
         role: 'assistant',
         content:
-            'Maaf Eric, terjadi kendala saat menganalisis datamu. Pastikan koneksi internet aktif dan silakan coba lagi.',
+            'Sorry Eric, something went wrong while analyzing your data. Please check your internet connection and try again.',
         timestamp: DateTime.now(),
         isPending: false,
       );
@@ -146,7 +146,7 @@ class AiAdvisorChatNotifier extends StateNotifier<AiAdvisorChatState> {
       state = state.copyWith(
         messages: updatedMessages,
         isLoading: false,
-        errorMessage: 'Gagal terhubung dengan AI Advisor',
+        errorMessage: 'Failed to connect to AI Advisor',
       );
     }
   }
@@ -159,7 +159,7 @@ class AiAdvisorChatNotifier extends StateNotifier<AiAdvisorChatState> {
           id: 'welcome_${DateTime.now().millisecondsSinceEpoch}',
           role: 'assistant',
           content:
-              'Percakapan telah direset. Ada hal lain seputar keuangan atau budget yang ingin kamu tanyakan?',
+              'Conversation cleared. What else would you like to ask about your spending or budget?',
           suggestions: defaultSuggestions,
           timestamp: DateTime.now(),
         ),

@@ -8,6 +8,7 @@ import 'package:expense_tracker/features/transactions/providers/transaction_prov
 import 'package:expense_tracker/features/transactions/models/transaction_model.dart';
 import 'package:expense_tracker/features/categories/providers/category_provider.dart';
 import 'package:expense_tracker/features/breakdown/providers/breakdown_provider.dart';
+import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 import 'package:expense_tracker/shared/widgets/transaction_card.dart';
 
@@ -583,7 +584,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     const SizedBox(height: 4),
                     const Center(
                       child: Text(
-                        'Siklus: Tgl 4 bulan terpilih – Tgl 3 bulan berikutnya',
+                        'Cycle: 4th of selected month – 3rd of next month',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
@@ -810,6 +811,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     super.build(context);
     final state = ref.watch(transactionProvider);
     final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
+    final travelMode = ref.watch(travelModeProvider).valueOrNull;
+    final isTravelModeOn = travelMode?.enabled ?? false;
 
     final hasDateFilter = state.filters.dateFrom != null || state.filters.dateTo != null;
 
@@ -834,8 +837,43 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
               scrolledUnderElevation: 0,
               title: Text('Transactions', style: Theme.of(context).textTheme.headlineSmall),
               actions: [
+                if (isTravelModeOn)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: InkWell(
+                      onTap: () => context.push('/travel'),
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.travel.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.travel.withValues(alpha: 0.65),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.flight_takeoff_rounded,
+                                size: 13, color: AppColors.travel),
+                            SizedBox(width: 4),
+                            Text(
+                              'Travel Mode',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.travel,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 IconButton(
-                  tooltip: 'Auto-kategorikan dengan AI',
+                  tooltip: 'Auto-categorize with AI',
                   icon: const Icon(Icons.auto_awesome_rounded, color: AppColors.aiPurple),
                   onPressed: () async {
                     HapticFeedback.mediumImpact();
@@ -843,7 +881,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('✨ Berhasil mengkategorikan $count transaksi dengan AI!'),
+                        content: Text('✨ Categorized $count transaction(s) with AI!'),
                         backgroundColor: AppColors.success,
                       ),
                     );
@@ -1132,7 +1170,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           if (ok && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('✨ Berhasil mengkategorikan transaksi dengan AI!'),
+                                content: Text('✨ Transaction categorized with AI!'),
                                 backgroundColor: AppColors.success,
                               ),
                             );
@@ -1209,11 +1247,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
 
   void _showAddTransactionSheet(BuildContext context) {
     final categories = ref.read(categoriesProvider).valueOrNull ?? [];
+    final travelMode = ref.read(travelModeProvider).valueOrNull;
+    final isTravelModeOn = travelMode?.enabled ?? false;
     final merchantController = TextEditingController();
     final amountController = TextEditingController();
     final notesController = TextEditingController();
     DateTime selectedDate = DateTime.now();
-    String? selectedCategoryId;
+    String? selectedCategoryId =
+        (isTravelModeOn && travelMode != null && travelMode.categoryId.isNotEmpty)
+            ? travelMode.categoryId
+            : null;
     bool submitting = false;
 
     showModalBottomSheet(
@@ -1285,6 +1328,38 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (isTravelModeOn) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: AppColors.travel.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.travel.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.flight_takeoff_rounded,
+                                size: 15, color: AppColors.travel),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                travelMode?.tripName != null && travelMode!.tripName!.isNotEmpty
+                                    ? 'Travel Mode ON (${travelMode.tripName}) — defaults to Travel'
+                                    : 'Travel Mode ON — defaults to Travel (skips AI)',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.travel,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     // Merchant
                     TextField(
                       controller: merchantController,
@@ -1364,7 +1439,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         runSpacing: 8,
                         children: [
                           _CategorySelectChip(
-                            label: 'None',
+                            label: isTravelModeOn ? 'Auto (Travel)' : 'Auto (AI)',
                             selected: selectedCategoryId == null,
                             onTap: () => setModalState(() => selectedCategoryId = null),
                           ),
@@ -1697,64 +1772,70 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             const SizedBox(height: 14),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Statement Amount',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Statement Amount',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      CurrencyFormatter.format(tx.amount),
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textPrimary,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        CurrencyFormatter.format(tx.amount),
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textPrimary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    const Text(
-                                      'Original credit card charge',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: AppColors.textDisabled,
+                                      const SizedBox(height: 2),
+                                      const Text(
+                                        'Original credit card charge',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: AppColors.textDisabled,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    const Text(
-                                      'Reimbursed by Others',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      const Text(
+                                        'Reimbursed by Others',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '- ${CurrencyFormatter.format(tx.totalSplitAmount)}',
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.success,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '- ${CurrencyFormatter.format(tx.totalSplitAmount)}',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.success,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      tx.hasSplits ? '${tx.splits.length} split payments' : 'No reimbursements yet',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        color: AppColors.textDisabled,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tx.hasSplits ? '${tx.splits.length} split payments' : 'No reimbursements yet',
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: AppColors.textDisabled,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -1764,37 +1845,41 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             ),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Your Net Expense',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textPrimary,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Your Net Expense',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      CurrencyFormatter.format(tx.netAmount),
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: tx.netAmount == 0 ? AppColors.success : AppColors.primaryLight,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        CurrencyFormatter.format(tx.netAmount),
+                                        style: TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                          color: tx.netAmount == 0 ? AppColors.success : AppColors.primaryLight,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    const Text(
-                                      'Actual amount deducted from budget',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: AppColors.textSecondary,
+                                      const SizedBox(height: 2),
+                                      const Text(
+                                        'Actual amount deducted from budget',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 if (tx.netAmount == 0)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

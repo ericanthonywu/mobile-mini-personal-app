@@ -76,7 +76,7 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
             Icon(Icons.refresh_rounded, color: AppColors.warning, size: 20),
             SizedBox(width: 8),
             Text(
-              'Reset Percakapan?',
+              'Reset Conversation?',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -86,13 +86,13 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
           ],
         ),
         content: const Text(
-          'Percakapan dengan AI Advisor saat ini akan dibersihkan kembali ke awal.',
+          'Your current chat with the AI Advisor will be cleared.',
           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal',
+            child: const Text('Cancel',
                 style: TextStyle(color: AppColors.textSecondary)),
           ),
           ElevatedButton(
@@ -177,7 +177,7 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
                   ),
                   SizedBox(height: 1),
                   Text(
-                    'Konsultan Pribadi Transaksi BCA',
+                    'Personal BCA Expense Advisor',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w400,
@@ -193,7 +193,7 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
           IconButton(
             icon: const Icon(Icons.refresh_rounded,
                 color: AppColors.textSecondary, size: 20),
-            tooltip: 'Reset Percakapan',
+            tooltip: 'Reset Conversation',
             onPressed: _showClearConfirmation,
           ),
           const SizedBox(width: 4),
@@ -363,7 +363,7 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
         ),
         const SizedBox(width: 10),
         Text(
-          'Menganalisis data keuanganmu...',
+          'Analyzing your financial data...',
           style: TextStyle(
             fontSize: 12,
             fontStyle: FontStyle.italic,
@@ -578,7 +578,7 @@ class _AiAdvisorChatScreenState extends ConsumerState<AiAdvisorChatScreen> {
                   color: AppColors.textPrimary,
                 ),
                 decoration: const InputDecoration(
-                  hintText: 'Tanyakan sesuatu tentang keuanganmu...',
+                  hintText: 'Ask anything about your finances...',
                   hintStyle: TextStyle(
                     fontSize: 13,
                     color: AppColors.textDisabled,

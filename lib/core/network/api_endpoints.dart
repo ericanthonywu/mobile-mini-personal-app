@@ -35,9 +35,9 @@ class ApiEndpoints {
   static String aiCategorize(String id) => '/transactions/$id/ai-categorize';
   static const String aiCategorizeAll = '/transactions/ai-categorize-all';
 
-  // Notifications
-  static const String notificationTest = '/notifications/test';
-  static const String notificationConfig = '/notifications/config';
+  // Travel Mode & Analytics
+  static const String travelMode = '/travel/mode';
+  static const String travelAnalytics = '/travel/analytics';
 
   // Alerts
   static const String alerts = '/alerts';

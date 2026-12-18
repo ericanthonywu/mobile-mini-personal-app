@@ -8,6 +8,7 @@ import 'package:expense_tracker/features/transactions/screens/transactions_scree
 import 'package:expense_tracker/features/breakdown/screens/breakdown_screen.dart';
 import 'package:expense_tracker/features/breakdown/screens/ai_advisor_chat_screen.dart';
 import 'package:expense_tracker/features/calendar/screens/calendar_screen.dart';
+import 'package:expense_tracker/features/travel/screens/travel_insights_screen.dart';
 import 'package:expense_tracker/shared/widgets/main_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -49,6 +50,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final initialQuestion = state.extra as String?;
           return AiAdvisorChatScreen(initialQuestion: initialQuestion);
         },
+      ),
+      GoRoute(
+        path: '/travel',
+        builder: (_, __) => const TravelInsightsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

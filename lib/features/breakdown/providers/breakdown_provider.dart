@@ -75,8 +75,8 @@ class AiCategorizationNotifier extends StateNotifier<AiCategorizationState> {
       state = state.copyWith(
         isCategorizing: false,
         successMessage: totalProcessed == 0
-            ? 'Semua transaksi sudah memiliki kategori.'
-            : 'Berhasil mengkategorikan $categorizedCount dari $totalProcessed transaksi.',
+            ? 'All transactions are already categorized.'
+            : 'Categorized $categorizedCount of $totalProcessed transactions.',
       );
 
       // Invalidate relevant providers to refresh the UI immediately
@@ -108,8 +108,8 @@ class AiCategorizationNotifier extends StateNotifier<AiCategorizationState> {
       state = state.copyWith(
         isCategorizing: false,
         successMessage: categoryName != null
-            ? 'Kategori diatur ke: $categoryName'
-            : 'Transaksi berhasil dianalisis.',
+            ? 'Category set to: $categoryName'
+            : 'Transaction analyzed successfully.',
       );
 
       final currentPeriod = _ref.read(selectedBreakdownPeriodProvider);

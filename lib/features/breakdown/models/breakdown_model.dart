@@ -35,7 +35,7 @@ class CategoryBreakdownItem {
 
     return CategoryBreakdownItem(
       categoryId: json['categoryId'] as String?,
-      categoryName: json['categoryName'] as String? ?? 'Tanpa Kategori',
+      categoryName: json['categoryName'] as String? ?? 'Uncategorized',
       color: parsedColor,
       transactionCount: (json['transactionCount'] as num?)?.toInt() ?? 0,
       totalAmount: (json['totalAmount'] as num?)?.toInt() ?? 0,
@@ -92,7 +92,7 @@ class CategoryBreakdownResponse {
 
     return CategoryBreakdownResponse(
       period: json['period'] as String? ?? 'month',
-      label: json['label'] as String? ?? 'Bulan Ini',
+      label: json['label'] as String? ?? 'This Month',
       totalSpent: (json['totalSpent'] as num?)?.toInt() ?? 0,
       totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
       uncategorizedCount: (json['uncategorizedCount'] as num?)?.toInt() ?? 0,

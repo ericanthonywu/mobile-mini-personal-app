@@ -12,7 +12,7 @@ import 'package:expense_tracker/features/dashboard/providers/alert_provider.dart
 /// Displays:
 ///   • Alert count + icon in the header
 ///   • Latest alert message (truncated to 2 lines)
-///   • "Tandai Semua Selesai" button to resolve all alerts at once
+///   • "Mark All Resolved" button to resolve all alerts at once
 ///
 /// Slides in smoothly on first appearance, matching the [AppErrorWidget] pattern.
 class AlertBanner extends ConsumerStatefulWidget {
@@ -81,10 +81,10 @@ class _AlertBannerState extends ConsumerState<AlertBanner>
     final bannerTitle = count == 1
         ? (latestAlert?.title.isNotEmpty == true
             ? latestAlert!.title
-            : 'Perlu perhatian')
+            : 'Needs attention')
         : (widget.alerts.every((a) => a.type == 'parse_failure')
             ? '$count email(s) failed to parse'
-            : '$count alert(s) perlu perhatian');
+            : '$count alert(s) need attention');
 
     return FadeTransition(
       opacity: _fadeAnim,

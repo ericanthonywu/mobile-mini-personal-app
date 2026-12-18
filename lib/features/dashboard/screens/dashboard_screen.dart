@@ -20,7 +20,9 @@ import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_chart_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
 import 'package:expense_tracker/features/breakdown/providers/breakdown_provider.dart';
-import 'package:expense_tracker/core/utils/notification_service.dart';
+import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
+import 'package:expense_tracker/features/travel/widgets/travel_mode_card.dart';
+import 'package:expense_tracker/features/travel/widgets/travel_expense_widget.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -44,6 +46,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
     ref.invalidate(alertsProvider);
     ref.invalidate(dailyChartProvider);
     ref.invalidate(spendingSummaryProvider);
+    ref.read(travelModeProvider.notifier).load();
+    ref.invalidate(travelAnalyticsProvider);
     setState(() {
       _lastSyncedAt = DateTime.now();
     });
@@ -137,6 +141,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                     orElse: () => const SizedBox.shrink(),
                   ),
 
+                  // Travel Mode quick toggle
+                  const TravelModeCard(),
+                  const SizedBox(height: 16),
+
                   // Today's Spending Summary (Daily Spending & Top 5)
                   _TappableCard(
                     onTap: () {
@@ -192,7 +200,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                               context,
                               budget.creditCard!.start,
                               budget.creditCard!.end,
-                              'Tagihan Kartu Kredit (${budget.creditCard!.cycleLabel ?? ''})',
+                              'Credit Card Bill (${budget.creditCard!.cycleLabel ?? ''})',
                             ),
                             child: _CreditCardBillingCard(
                               period: budget.creditCard!,
@@ -202,6 +210,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                       ],
                     ),
                   ),
+                  const SizedBox(height: 20),
+
+                  // Travel Expenses Widget & Charts (This Year, Monthly Breakdown & Yearly History)
+                  const TravelExpenseWidget(),
                   const SizedBox(height: 20),
 
                   // AI Financial Health & Category Breakdown Preview Card
@@ -368,22 +380,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.border),
             ),
-            child: const Icon(Icons.notifications_active_outlined, color: AppColors.primaryLight, size: 18),
-          ),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            _showNtfyDialog(context);
-          },
-          tooltip: 'Notifikasi ntfy.sh',
-        ),
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border),
-            ),
             child: const Icon(Icons.logout_rounded, color: AppColors.textSecondary, size: 18),
           ),
           onPressed: () {
@@ -394,106 +390,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
         ),
         const SizedBox(width: 8),
       ],
-    );
-  }
-
-  void _showNtfyDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppColors.border),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.notifications_active_rounded,
-                  color: AppColors.primaryLight, size: 22),
-              SizedBox(width: 10),
-              Text(
-                'Notifikasi ntfy.sh',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Setiap transaksi BCA baru yang tercatat dari email otomatis dikirimkan ke ntfy.sh.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Topic Langganan:',
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                    ),
-                    SizedBox(height: 4),
-                    SelectableText(
-                      'bca_expense_tracker_eric',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.secondary,
-                      ),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'URL: https://ntfy.sh/bca_expense_tracker_eric',
-                      style: TextStyle(fontSize: 11, color: AppColors.textDisabled),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Tutup'),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: const Icon(Icons.send_rounded, size: 14),
-              label: const Text('Kirim Tes'),
-              onPressed: () async {
-                HapticFeedback.lightImpact();
-                Navigator.pop(ctx);
-                final sent = await NotificationService.triggerTestNotification();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(sent
-                          ? '🔔 Tes notifikasi terkirim ke ntfy.sh!'
-                          : '⚠️ Gagal mengirim tes notifikasi'),
-                      backgroundColor: sent ? AppColors.success : AppColors.error,
-                    ),
-                  );
-                }
-              },
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -534,7 +430,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'AI & Kategori Pengeluaran',
+                    'AI & Expense Breakdown',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -546,9 +442,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
               aiSummaryAsync.maybeWhen(
                 data: (resp) {
                   final (color, text) = switch (resp.ai.healthScore) {
-                    'critical' => (AppColors.error, 'Waspada'),
-                    'caution' => (AppColors.warning, 'Perhatian'),
-                    _ => (AppColors.success, 'Sehat'),
+                    'critical' => (AppColors.error, 'Alert'),
+                    'caution' => (AppColors.warning, 'Caution'),
+                    _ => (AppColors.success, 'Healthy'),
                   };
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -575,13 +471,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
           breakdownAsync.when(
             loading: () => const AppSkeleton(height: 60, borderRadius: 10),
             error: (_, __) => const Text(
-              'Buka detail breakdown untuk analisis lengkap.',
+              'Open breakdown for full spending analysis.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             data: (data) {
               if (data.categories.isEmpty) {
                 return const Text(
-                  'Belum ada transaksi pada bulan ini.',
+                  'No transactions recorded this month yet.',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 );
               }
@@ -648,7 +544,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   const Text(
-                    'Lihat Detail Breakdown & AI Summary',
+                    'View Breakdown & AI Summary',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -871,7 +767,7 @@ class _CreditCardBillingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cycleText = period.cycleLabel ?? 'Tgl 4 - Tgl 3';
+    final cycleText = period.cycleLabel ?? '4th – 3rd';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -924,7 +820,7 @@ class _CreditCardBillingCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Tagihan Kartu Kredit',
+                        'Credit Card Bill',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -969,7 +865,7 @@ class _CreditCardBillingCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Total Berjalan', style: Theme.of(context).textTheme.labelMedium),
+                  Text('Current Total', style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 2),
                   Text(
                     CurrencyFormatter.format(period.totalSpent),
@@ -984,7 +880,7 @@ class _CreditCardBillingCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Batas / Limit', style: Theme.of(context).textTheme.labelMedium),
+                  Text('Limit', style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 2),
                   Text(
                     CurrencyFormatter.format(period.budget),
@@ -1019,7 +915,7 @@ class _CreditCardBillingCard extends StatelessWidget {
               Text(
                 period.isOverBudget
                     ? 'Over limit by ${CurrencyFormatter.format(period.realSpent - period.budget)}'
-                    : '${CurrencyFormatter.format(period.remaining)} sisa limit',
+                    : '${CurrencyFormatter.format(period.remaining)} remaining',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: _progressColor,
                       fontWeight: FontWeight.w600,
@@ -1178,6 +1074,8 @@ class _SyncFab extends StatelessWidget {
                 ref.invalidate(alertsProvider);
                 ref.invalidate(dailyChartProvider);
                 ref.invalidate(spendingSummaryProvider);
+                ref.read(travelModeProvider.notifier).load();
+                ref.invalidate(travelAnalyticsProvider);
                 onSyncComplete();
               }
             },

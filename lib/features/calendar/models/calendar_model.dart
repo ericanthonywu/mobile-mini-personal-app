@@ -7,9 +7,9 @@ enum CalendarViewMode {
   yearly;
 
   String get label => switch (this) {
-    CalendarViewMode.daily => 'Harian',
-    CalendarViewMode.monthly => 'Bulanan',
-    CalendarViewMode.yearly => 'Tahunan',
+    CalendarViewMode.daily => 'Daily',
+    CalendarViewMode.monthly => 'Monthly',
+    CalendarViewMode.yearly => 'Yearly',
   };
 }
 

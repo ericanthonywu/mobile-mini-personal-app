@@ -6,6 +6,7 @@ import 'package:expense_tracker/features/budget/providers/budget_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_summary_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_chart_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
+import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
 
 /// Filters for the transaction list
 class TransactionFilters {
@@ -204,6 +205,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
         },
       );
       await fetch();
+      _invalidateOtherProviders();
       return null;
     } catch (e) {
       return extractApiError(e);
@@ -237,6 +239,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
         total: removed != null && state.total > 0 ? state.total - 1 : state.total,
         totalAmount: state.totalAmount - amountDiff,
       );
+      _invalidateOtherProviders();
       return null;
     } catch (e) {
       state = state.copyWith(error: extractApiError(e));
@@ -308,6 +311,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
         transactions: updated,
         totalAmount: state.totalAmount + totalAmountDiff,
       );
+      _invalidateOtherProviders();
     } catch (e) {
       state = state.copyWith(error: extractApiError(e));
     }
@@ -412,6 +416,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
       _ref!.invalidate(dailySummaryProvider);
       _ref!.invalidate(dailyChartProvider);
       _ref!.invalidate(spendingSummaryProvider);
+      _ref!.invalidate(travelAnalyticsProvider);
     }
   }
 }

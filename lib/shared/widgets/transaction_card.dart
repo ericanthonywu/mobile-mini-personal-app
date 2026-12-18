@@ -100,6 +100,7 @@ class TransactionCard extends StatelessWidget {
   Widget _buildCard(BuildContext context) {
     final category = transaction.category;
     final isIgnored = transaction.isIgnored;
+    final hasSplits = transaction.hasSplits;
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 200),
@@ -119,122 +120,128 @@ class TransactionCard extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Category color indicator
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: (category?.colorValue ?? AppColors.textDisabled).withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: CircleAvatar(
-                        radius: 8,
-                        backgroundColor: category?.colorValue ?? AppColors.textDisabled,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  // Main content
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          transaction.merchant,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            decoration: isIgnored ? TextDecoration.lineThrough : null,
-                            color: isIgnored ? AppColors.textSecondary : AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  // Main transaction row
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Category color indicator
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: (category?.colorValue ?? AppColors.textDisabled).withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(height: 3),
-                        Row(
+                        child: Center(
+                          child: CircleAvatar(
+                            radius: 8,
+                            backgroundColor: category?.colorValue ?? AppColors.textDisabled,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      // Main content
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Category chip
-                            GestureDetector(
-                              onTap: onCategoryTap,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: (category?.colorValue ?? AppColors.textDisabled).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  category?.name ?? 'Uncategorized',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                    color: category?.colorValue ?? AppColors.textDisabled,
-                                  ),
-                                ),
+                            Text(
+                              transaction.merchant,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                decoration: isIgnored ? TextDecoration.lineThrough : null,
+                                color: isIgnored ? AppColors.textSecondary : AppColors.textPrimary,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            if (category == null && onAiCategorize != null) ...[
-                              const SizedBox(width: 4),
-                              GestureDetector(
-                                onTap: onAiCategorize,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.aiPurple.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: AppColors.aiPurple.withValues(alpha: 0.5),
-                                      width: 0.8,
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                // Category chip
+                                GestureDetector(
+                                  onTap: onCategoryTap,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: (category?.colorValue ?? AppColors.textDisabled).withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      category?.name ?? 'Uncategorized',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w500,
+                                        color: category?.colorValue ?? AppColors.textDisabled,
+                                      ),
                                     ),
                                   ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.auto_awesome_rounded, size: 10, color: AppColors.aiPurple),
-                                      SizedBox(width: 3),
-                                      Text(
-                                        'AI',
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.aiPurple,
+                                ),
+                                if (category == null && onAiCategorize != null) ...[
+                                  GestureDetector(
+                                    onTap: onAiCategorize,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.aiPurple.withValues(alpha: 0.2),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: AppColors.aiPurple.withValues(alpha: 0.5),
+                                          width: 0.8,
                                         ),
                                       ),
-                                    ],
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.auto_awesome_rounded, size: 10, color: AppColors.aiPurple),
+                                          SizedBox(width: 3),
+                                          Text(
+                                            'AI',
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppColors.aiPurple,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
+                                ],
+                                Text(
+                                  DateFormatter.relativeWithTime(transaction.transactionDate),
+                                  style: Theme.of(context).textTheme.labelSmall,
                                 ),
-                              ),
-                            ],
-                            const SizedBox(width: 6),
-                            Text(
-                              DateFormatter.relativeWithTime(transaction.transactionDate),
-                              style: Theme.of(context).textTheme.labelSmall,
+                              ],
                             ),
-                            if (transaction.hasSplits) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.secondary.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                    color: AppColors.secondary.withValues(alpha: 0.4),
-                                    width: 0.8,
-                                  ),
-                                ),
+                            if (showNotes && transaction.notes.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              GestureDetector(
+                                onTap: () => _showNotesSheet(context),
                                 child: Row(
-                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.call_split_rounded, size: 9, color: AppColors.secondary),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      'Split (${transaction.splits.length})',
-                                      style: const TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.secondary,
+                                    const Icon(
+                                      Icons.notes_rounded,
+                                      size: 10,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        transaction.notes.trim(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -243,116 +250,145 @@ class TransactionCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                        if (showNotes && transaction.notes.trim().isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          GestureDetector(
-                            onTap: () => _showNotesSheet(context),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.notes_rounded,
-                                  size: 9,
-                                  color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      // Amount
+                      GestureDetector(
+                        onTap: onAmountTap,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              CurrencyFormatter.format(transaction.netAmount),
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: isIgnored
+                                    ? AppColors.textSecondary
+                                    : (hasSplits && transaction.netAmount == 0
+                                        ? AppColors.success
+                                        : AppColors.textPrimary),
+                                decoration: isIgnored ? TextDecoration.lineThrough : null,
+                              ),
+                            ),
+                            if (isIgnored)
+                              const Text(
+                                'Ignored',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 10,
+                                  color: AppColors.textDisabled,
                                 ),
+                              ),
+                            if (onAmountTap != null && !isIgnored && !hasSplits)
+                              const Text(
+                                'Edit',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 9,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // Split reconciliation strip
+                  if (hasSplits) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.secondary.withValues(alpha: 0.25),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.secondary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.call_split_rounded, size: 10, color: AppColors.secondary),
                                 const SizedBox(width: 3),
-                                Expanded(
-                                  child: Text(
-                                    transaction.notes.trim(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: AppColors.textSecondary,
-                                    ),
+                                Text(
+                                  'Split (${transaction.splits.length})',
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.secondary,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Amount
-                  GestureDetector(
-                    onTap: onAmountTap,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          CurrencyFormatter.format(transaction.netAmount),
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: isIgnored
-                                ? AppColors.textSecondary
-                                : (transaction.hasSplits && transaction.netAmount == 0
-                                    ? AppColors.success
-                                    : AppColors.textPrimary),
-                            decoration: isIgnored ? TextDecoration.lineThrough : null,
-                          ),
-                        ),
-                        if (transaction.hasSplits) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            'Statement: ${CurrencyFormatter.format(transaction.amount)}',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textSecondary.withValues(alpha: 0.85),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Statement: ${CurrencyFormatter.format(transaction.amount)}',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 10.5,
+                                color: AppColors.textSecondary.withValues(alpha: 0.9),
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Text(
-                            'Reimbursed: -${CurrencyFormatter.format(transaction.totalSplitAmount)}',
-                            style: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 9,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.success,
-                            ),
-                          ),
-                          if (transaction.netAmount == 0) ...[
+                          const SizedBox(width: 6),
+                          if (transaction.netAmount == 0)
                             Container(
-                              margin: const EdgeInsets.only(top: 2),
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: AppColors.success.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(3),
+                                borderRadius: BorderRadius.circular(4),
                               ),
                               child: const Text(
                                 'Fully Reimbursed',
                                 style: TextStyle(
                                   fontFamily: 'Inter',
-                                  fontSize: 8,
+                                  fontSize: 9.5,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.success,
                                 ),
                               ),
+                            )
+                          else
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Reimbursed: ',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 10,
+                                    color: AppColors.textSecondary.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                                Text(
+                                  '-${CurrencyFormatter.format(transaction.totalSplitAmount)}',
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.success,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
                         ],
-                        if (isIgnored)
-                          const Text(
-                            'Ignored',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 10,
-                              color: AppColors.textDisabled,
-                            ),
-                          ),
-                        if (onAmountTap != null && !isIgnored && !transaction.hasSplits)
-                          const Text(
-                            'Edit',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 9,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

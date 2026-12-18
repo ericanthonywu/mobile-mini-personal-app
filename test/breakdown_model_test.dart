@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:expense_tracker/features/breakdown/models/breakdown_model.dart';
 import 'package:expense_tracker/features/breakdown/models/ai_summary_model.dart';
 import 'package:expense_tracker/features/breakdown/models/ai_advisor_chat_model.dart';
-import 'package:expense_tracker/core/utils/notification_service.dart';
 
 void main() {
   group('Breakdown and AI Models', () {
@@ -86,11 +85,6 @@ void main() {
       expect(response.ai.summary, contains('terkendali'));
       expect(response.ai.keyInsights.length, 2);
       expect(response.ai.recommendations.length, 1);
-    });
-
-    test('NotificationService has valid ntfy configuration', () {
-      expect(NotificationService.ntfyTopic, isNotEmpty);
-      expect(NotificationService.ntfyServer, contains('ntfy.sh'));
     });
 
     test('ChatMessage and AiAdvisorChatResponse serialize and parse correctly', () {

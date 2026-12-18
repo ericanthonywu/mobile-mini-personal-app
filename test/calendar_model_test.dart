@@ -176,9 +176,9 @@ void main() {
     });
 
     test('CalendarViewMode labels are mapped appropriately', () {
-      expect(CalendarViewMode.daily.label, 'Harian');
-      expect(CalendarViewMode.monthly.label, 'Bulanan');
-      expect(CalendarViewMode.yearly.label, 'Tahunan');
+      expect(CalendarViewMode.daily.label, 'Daily');
+      expect(CalendarViewMode.monthly.label, 'Monthly');
+      expect(CalendarViewMode.yearly.label, 'Yearly');
     });
   });
 }

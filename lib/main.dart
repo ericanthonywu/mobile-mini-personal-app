@@ -2,11 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:workmanager/workmanager.dart';
 import 'package:expense_tracker/core/router/app_router.dart';
 import 'package:expense_tracker/core/utils/widget_service.dart';
-import 'package:expense_tracker/core/utils/notification_service.dart';
-import 'package:expense_tracker/core/utils/background_task.dart';
 import 'package:expense_tracker/core/theme/app_theme.dart';
 import 'package:expense_tracker/features/auth/providers/auth_provider.dart';
 import 'package:expense_tracker/features/budget/providers/budget_provider.dart';
@@ -16,6 +13,7 @@ import 'package:expense_tracker/features/dashboard/providers/daily_summary_provi
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
 import 'package:expense_tracker/features/transactions/providers/transaction_provider.dart';
 import 'package:expense_tracker/features/categories/providers/category_provider.dart';
+import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,18 +25,9 @@ void main() async {
     debugPrint('Could not load .env file: $e');
   }
 
+  await initializeDateFormatting('en_US', null);
   await initializeDateFormatting('id_ID', null);
   await WidgetService.init();
-
-  // Initialize the notification plugin and request iOS permission.
-  // This is fast (no network), so it's safe to await before runApp().
-  await NotificationService.init();
-
-  // Initialize workmanager callback registry (also fast, no network).
-  await Workmanager().initialize(
-    backgroundTaskCallback,
-    isInDebugMode: false, // set to true to debug background task firing
-  );
 
   runApp(
     // Riverpod provider scope — wraps the entire app
@@ -46,17 +35,6 @@ void main() async {
       child: ExpenseTrackerApp(),
     ),
   );
-
-  // Schedule the notification AFTER the app is running — this makes an API
-  // call and must not block runApp(). Running it post-frame ensures the app
-  // is fully rendered before we hit the network.
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    // Fetch latest budget data and schedule/refresh the 22:00 WIB notification
-    await NotificationService.scheduleDailyReminder();
-
-    // Schedule the next daily one-off background refresh (approx 21:00 WIB)
-    await scheduleNextOneOffBudgetRefresh();
-  });
 }
 
 class ExpenseTrackerApp extends ConsumerWidget {
@@ -79,6 +57,8 @@ class ExpenseTrackerApp extends ConsumerWidget {
         ref.invalidate(spendingSummaryProvider);
         ref.invalidate(transactionProvider);
         ref.invalidate(categoriesProvider);
+        ref.invalidate(travelModeProvider);
+        ref.invalidate(travelAnalyticsProvider);
       }
     });
 
