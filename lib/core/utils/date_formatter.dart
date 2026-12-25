@@ -10,6 +10,7 @@ class DateFormatter {
   static final DateFormat _short = DateFormat('dd MMM', 'en_US');
   static final DateFormat _dayName = DateFormat('EEE', 'en_US');
   static final DateFormat _monthYear = DateFormat('MMMM yyyy', 'en_US');
+  static final DateFormat _monthYearShort = DateFormat('MMM yyyy', 'en_US');
 
   /// Full date + time: "15 Jul 2026, 20:28"
   static String full(DateTime dt) => _full.format(dt);
@@ -25,6 +26,9 @@ class DateFormatter {
 
   /// Month + year: "July 2026"
   static String monthYear(DateTime dt) => _monthYear.format(dt);
+
+  /// Short month + year: "Jul 2026"
+  static String monthYearShort(DateTime dt) => _monthYearShort.format(dt);
 
   /// "Today, HH:mm", "Yesterday, HH:mm", or full date+time
   static String relativeWithTime(DateTime dt) {

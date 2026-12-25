@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/features/auth/providers/auth_provider.dart';
 import 'package:expense_tracker/shared/widgets/app_logo.dart';
 
@@ -19,12 +20,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   late AnimationController _shakeController;
   late Animation<double> _shakeAnimation;
 
-
   @override
   void initState() {
     super.initState();
     _shakeController = AnimationController(
-      duration: const Duration(milliseconds: 500),
+      duration: AppTokens.motionSlow,
       vsync: this,
     );
     _shakeAnimation = Tween<double>(begin: 0, end: 1).animate(
@@ -60,8 +60,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final state = ref.read(authProvider);
     if (state.error != null) {
       HapticFeedback.heavyImpact();
-      _shakeController.forward(from: 0);
-      setState(() => _pin = '');
+      if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+        _shakeController.forward(from: 0);
+      }
+      if (mounted) {
+        setState(() => _pin = '');
+      }
     }
   }
 
@@ -73,26 +77,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Column(
             children: [
               const Spacer(flex: 2),
-              // Logo + title
               _buildHeader(),
-              const SizedBox(height: 48),
-              // PIN dots
+              const SizedBox(height: 36),
               _buildPinDots(authState),
               if (authState.error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  authState.error!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.error,
-                  ),
+                const SizedBox(height: AppTokens.spaceMd),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 16,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        authState.error!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ],
               const Spacer(),
-              // Numpad
               _buildNumpad(authState.isLoading),
               const Spacer(),
             ],
@@ -104,8 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   Widget _buildHeader() {
     return const AppLogo(
-      size: 80,
-      showGlow: true,
+      size: 76,
       showTitle: true,
       subtitle: 'Enter PIN to continue',
       heroTag: 'app_logo_hero',
@@ -113,71 +128,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildPinDots(AuthState authState) {
-    return AnimatedBuilder(
-      animation: _shakeAnimation,
-      builder: (context, child) {
-        final offset = _shakeController.isAnimating
-            ? 12 * (0.5 - _shakeAnimation.value).abs() * 2
-            : 0.0;
-        return Transform.translate(
-          offset: Offset(offset, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(_pinLength, (i) {
-              final filled = i < _pin.length;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: filled
-                      ? (authState.error != null ? AppColors.error : AppColors.primary)
-                      : Colors.transparent,
-                  border: Border.all(
-                    color: filled
-                        ? (authState.error != null ? AppColors.error : AppColors.primary)
-                        : AppColors.border,
-                    width: 1.5,
+    final dotDuration = AppTokens.durationOf(context, AppTokens.motionFast);
+
+    return Semantics(
+      label: 'PIN entry, ${_pin.length} of $_pinLength digits entered',
+      child: AnimatedBuilder(
+        animation: _shakeAnimation,
+        builder: (context, child) {
+          final offset = _shakeController.isAnimating
+              ? 10 * (0.5 - _shakeAnimation.value).abs() * 2
+              : 0.0;
+          return Transform.translate(
+            offset: Offset(offset, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(_pinLength, (i) {
+                final filled = i < _pin.length;
+                final activeColor =
+                    authState.error != null ? AppColors.error : AppColors.primary;
+                return AnimatedContainer(
+                  duration: dotDuration,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: filled ? activeColor : Colors.transparent,
+                    border: Border.all(
+                      color: filled ? activeColor : AppColors.borderStrong,
+                      width: 1.5,
+                    ),
                   ),
-                ),
-              );
-            }),
-          ),
-        );
-      },
+                );
+              }),
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget _buildNumpad(bool isLoading) {
     if (isLoading) {
-      return const SizedBox(
-        height: 240,
+      return SizedBox(
+        height: 292,
         child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(color: AppColors.primaryLight),
+              const SizedBox(height: AppTokens.spaceMd),
+              Text(
+                'Verifying PIN...',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    final keys = [
+    const keys = [
       ['1', '2', '3'],
       ['4', '5', '6'],
       ['7', '8', '9'],
-      ['', '0', '⌫'],
+      ['', '0', 'del'],
     ];
 
     return Column(
       children: keys.map((row) {
         return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: AppTokens.spaceMd),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: row.map((key) {
-              if (key.isEmpty) return const SizedBox(width: 80, height: 64);
+              if (key.isEmpty) return const SizedBox(width: 84, height: 64);
               return _NumpadKey(
                 label: key,
-                onTap: key == '⌫' ? _deleteDigit : () => _appendDigit(key),
+                onTap: key == 'del' ? _deleteDigit : () => _appendDigit(key),
               );
             }).toList(),
           ),
@@ -195,23 +223,41 @@ class _NumpadKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 80,
-        height: 64,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border),
+    final isDelete = label == 'del';
+
+    return Semantics(
+      button: true,
+      label: isDelete ? 'Delete digit' : 'Digit $label',
+      child: Material(
+        color: AppColors.surfaceVariant,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          side: const BorderSide(color: AppColors.border),
         ),
-        alignment: Alignment.center,
-        child: label == '⌫'
-            ? const Icon(Icons.backspace_outlined, color: AppColors.textSecondary, size: 22)
-            : Text(
-                label,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: AppColors.primaryLight.withValues(alpha: 0.16),
+          highlightColor: AppColors.surfaceHighlight,
+          child: SizedBox(
+            width: 84,
+            height: 64,
+            child: Center(
+              child: isDelete
+                  ? const Icon(
+                      Icons.backspace_outlined,
+                      color: AppColors.textSecondary,
+                      size: 22,
+                    )
+                  : Text(
+                      label,
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }

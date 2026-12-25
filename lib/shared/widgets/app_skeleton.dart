@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 
-/// A shimmering skeleton placeholder that uses an animated gradient to
-/// simulate a "loading" effect. Drop-in replacement for any solid grey box.
-///
-/// Usage:
-///   SkeletonBox(width: double.infinity, height: 72, borderRadius: 12)
+/// Shimmering skeleton placeholder wrapped in [RepaintBoundary].
+/// Respects system Reduce Motion by rendering a calm static placeholder when
+/// animations are disabled.
 class SkeletonBox extends StatefulWidget {
   final double? width;
   final double height;
@@ -15,14 +14,14 @@ class SkeletonBox extends StatefulWidget {
     super.key,
     this.width,
     required this.height,
-    this.borderRadius = 8,
+    this.borderRadius = AppTokens.radiusSm,
   });
 
   @override
   State<SkeletonBox> createState() => _SkeletonBoxState();
 }
 
-/// Convenience alias matching AppSkeleton naming
+/// Convenience alias matching AppSkeleton naming.
 class AppSkeleton extends StatelessWidget {
   final double? width;
   final double height;
@@ -32,7 +31,7 @@ class AppSkeleton extends StatelessWidget {
     super.key,
     this.width,
     required this.height,
-    this.borderRadius = 8,
+    this.borderRadius = AppTokens.radiusSm,
   });
 
   @override
@@ -70,22 +69,41 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (_, __) => Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(widget.borderRadius),
-          gradient: LinearGradient(
-            begin: Alignment(_anim.value - 1, 0),
-            end: Alignment(_anim.value + 1, 0),
-            colors: const [
-              Color(0xFF16213E), // surfaceVariant
-              Color(0xFF222244), // slightly lighter
-              Color(0xFF16213E),
-            ],
-            stops: const [0.0, 0.5, 1.0],
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Semantics(
+        label: 'Loading',
+        child: Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(widget.borderRadius),
+          ),
+        ),
+      );
+    }
+
+    return RepaintBoundary(
+      child: Semantics(
+        label: 'Loading',
+        child: AnimatedBuilder(
+          animation: _anim,
+          builder: (_, __) => Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              gradient: LinearGradient(
+                begin: Alignment(_anim.value - 1, 0),
+                end: Alignment(_anim.value + 1, 0),
+                colors: const [
+                  AppColors.surfaceVariant,
+                  AppColors.surfaceHighlight,
+                  AppColors.surfaceVariant,
+                ],
+                stops: const [0.0, 0.5, 1.0],
+              ),
+            ),
           ),
         ),
       ),
@@ -93,48 +111,49 @@ class _SkeletonBoxState extends State<SkeletonBox>
   }
 }
 
-/// A full-width skeleton row with an optional circular avatar on the left.
-/// Matches the visual footprint of a transaction card.
+/// Full-width skeleton tile matching the visual footprint of [TransactionCard].
 class SkeletonTransactionTile extends StatelessWidget {
   const SkeletonTransactionTile({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      margin: const EdgeInsets.only(bottom: AppTokens.spaceSm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.spaceLg,
+        vertical: AppTokens.spaceMd,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: [
-          // Avatar circle
           const SkeletonBox(width: 40, height: 40, borderRadius: 20),
-          const SizedBox(width: 12),
-          // Text lines
+          const SizedBox(width: AppTokens.spaceMd),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SkeletonBox(
-                  width: MediaQuery.sizeOf(context).width * 0.45,
-                  height: 13,
+                  width: screenWidth * 0.42,
+                  height: 14,
                   borderRadius: 6,
                 ),
-                const SizedBox(height: 7),
+                const SizedBox(height: 8),
                 SkeletonBox(
-                  width: MediaQuery.sizeOf(context).width * 0.28,
-                  height: 10,
+                  width: screenWidth * 0.28,
+                  height: 12,
                   borderRadius: 6,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          // Amount
-          const SkeletonBox(width: 60, height: 13, borderRadius: 6),
+          const SizedBox(width: AppTokens.spaceMd),
+          const SkeletonBox(width: 68, height: 14, borderRadius: 6),
         ],
       ),
     );

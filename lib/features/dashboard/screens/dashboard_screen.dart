@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/auth/providers/auth_provider.dart';
 import 'package:expense_tracker/features/budget/providers/budget_provider.dart';
@@ -14,6 +16,7 @@ import 'package:expense_tracker/features/dashboard/widgets/spending_summary_char
 import 'package:expense_tracker/features/dashboard/widgets/daily_spending_card.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_summary_provider.dart';
 import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
+import 'package:expense_tracker/shared/widgets/app_snackbar.dart';
 import 'package:expense_tracker/features/dashboard/providers/alert_provider.dart';
 import 'package:expense_tracker/features/dashboard/widgets/alert_banner.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
@@ -21,8 +24,6 @@ import 'package:expense_tracker/features/dashboard/providers/daily_chart_provide
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
 import 'package:expense_tracker/features/breakdown/providers/breakdown_provider.dart';
 import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
-import 'package:expense_tracker/features/travel/widgets/travel_mode_card.dart';
-import 'package:expense_tracker/features/travel/widgets/travel_expense_widget.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -31,7 +32,8 @@ class DashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen> with AutomaticKeepAliveClientMixin {
+class _DashboardScreenState extends ConsumerState<DashboardScreen>
+    with AutomaticKeepAliveClientMixin {
   DateTime? _lastSyncedAt;
 
   @override
@@ -46,21 +48,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
     ref.invalidate(alertsProvider);
     ref.invalidate(dailyChartProvider);
     ref.invalidate(spendingSummaryProvider);
-    ref.read(travelModeProvider.notifier).load();
-    ref.invalidate(travelAnalyticsProvider);
     setState(() {
       _lastSyncedAt = DateTime.now();
     });
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 350));
   }
 
-  /// Applies a date filter to the transaction provider and navigates to /transactions.
-  void _navigateToTransactions(BuildContext context, DateTime from, DateTime to, String label) {
+  void _navigateToTransactions(
+    BuildContext context,
+    DateTime from,
+    DateTime to,
+    String label, {
+    String dateBasis = 'transaction',
+  }) {
     HapticFeedback.selectionClick();
     final notifier = ref.read(transactionProvider.notifier);
     final currentFilters = ref.read(transactionProvider).filters;
     notifier.applyFilters(
-      currentFilters.copyWith(dateFrom: from, dateTo: to, isIgnored: false),
+      currentFilters.copyWith(
+        dateFrom: from,
+        dateTo: to,
+        dateBasis: dateBasis,
+        isIgnored: false,
+      ),
       dateLabel: label,
     );
     context.go('/transactions');
@@ -77,83 +87,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
     return Scaffold(
       backgroundColor: AppColors.background,
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: AppColors.primaryLight,
         backgroundColor: AppColors.surface,
         onRefresh: _refreshAll,
         child: CustomScrollView(
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           slivers: [
             _buildAppBar(context, ref),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  // Last synced status indicator pill
-                  if (_lastSyncedAt != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceVariant.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.success,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Synced just now',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textSecondary.withValues(alpha: 0.9),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // Parse-failure alert banner
+                  // Parse-failure alerts
                   ref.watch(alertsProvider).when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, __) => const SizedBox.shrink(),
-                    data: (alerts) => alerts.isEmpty
-                        ? const SizedBox.shrink()
-                        : AlertBanner(alerts: alerts),
-                  ),
-                  ref.watch(alertsProvider).maybeWhen(
-                    data: (alerts) => alerts.isNotEmpty
-                        ? const SizedBox(height: 12)
-                        : const SizedBox.shrink(),
-                    orElse: () => const SizedBox.shrink(),
-                  ),
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, __) => const SizedBox.shrink(),
+                        data: (alerts) => alerts.isEmpty
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppTokens.spaceLg,
+                                ),
+                                child: AlertBanner(alerts: alerts),
+                              ),
+                      ),
 
-                  // Today's Spending Summary (Daily Spending & Top 5)
-                  _TappableCard(
-                    onTap: () {
-                      final now = DateTime.now().toUtc().add(const Duration(hours: 7));
-                      final todayStart = DateTime(now.year, now.month, now.day, 0, 0, 0);
-                      final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
-                      _navigateToTransactions(context, todayStart, todayEnd, 'Today');
-                    },
-                    child: const DailySpendingCard(),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Budget Overview Cards
+                  // 1. Focal Hero: Budget Posture (Weekly hero + Month & CC Bill pair)
                   budgetAsync.when(
                     loading: () => _buildBudgetSkeleton(),
                     error: (e, _) => AppErrorWidget(
@@ -162,114 +123,55 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                     ),
                     data: (budget) => Column(
                       children: [
-                        _TappableCard(
+                        _TappableSurface(
                           onTap: () => _navigateToTransactions(
                             context,
                             budget.week.start,
                             budget.week.end,
                             'This Week',
+                            dateBasis: 'budget',
                           ),
-                          child: _BudgetCard(
-                            label: 'This Week',
-                            period: budget.week,
-                            isFeatured: true,
-                          ),
+                          child: _WeeklyHeroBudgetCard(period: budget.week),
                         ),
-                        const SizedBox(height: 12),
-                        _TappableCard(
-                          onTap: () => _navigateToTransactions(
-                            context,
-                            budget.month.start,
-                            budget.month.end,
-                            'This Month',
-                          ),
-                          child: _BudgetCard(
-                            label: 'This Month',
-                            period: budget.month,
-                            isFeatured: false,
-                          ),
-                        ),
-                        if (budget.creditCard != null) ...[
-                          const SizedBox(height: 12),
-                          _TappableCard(
-                            onTap: () => _navigateToTransactions(
-                              context,
-                              budget.creditCard!.start,
-                              budget.creditCard!.end,
-                              'Credit Card Bill (${budget.creditCard!.cycleLabel ?? ''})',
-                            ),
-                            child: _CreditCardBillingCard(
-                              period: budget.creditCard!,
-                            ),
-                          ),
-                        ],
+                        const SizedBox(height: AppTokens.spaceMd),
+                        _buildSecondaryBudgetsRow(context, budget),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppTokens.spaceXxl),
 
-                  // Travel Expenses Widget & Charts (This Year, Monthly Breakdown & Yearly History)
-                  const TravelExpenseWidget(),
-                  const SizedBox(height: 20),
-
-                  // AI Financial Health & Category Breakdown Preview Card
-                  _buildAiCategoryBreakdownCard(context, ref),
-                  const SizedBox(height: 20),
-
-                  // Cumulative expense line chart
-                  chartAsync.when(
-                    loading: () => const SkeletonBox(height: 280, borderRadius: 16),
-                    error: (_, __) => const SizedBox.shrink(),
-                    data: (chart) => ExpenseChart(chart: chart),
+                  // 2. Today's Activity
+                  _TappableSurface(
+                    onTap: () {
+                      final now =
+                          DateTime.now().toUtc().add(const Duration(hours: 7));
+                      final todayStart =
+                          DateTime(now.year, now.month, now.day, 0, 0, 0);
+                      final todayEnd = DateTime(
+                          now.year, now.month, now.day, 23, 59, 59, 999);
+                      _navigateToTransactions(
+                          context, todayStart, todayEnd, 'Today');
+                    },
+                    child: const DailySpendingCard(),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppTokens.spaceXxl),
 
-                  // Spending summary bar charts (weekly / monthly)
-                  const SpendingSummaryChart(),
-                  const SizedBox(height: 24),
-
-                  // Recent transactions header
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(Icons.receipt_long_rounded,
-                                size: 16, color: AppColors.primary),
-                          ),
-                          const SizedBox(width: 10),
-                          Text('Recent Transactions',
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  )),
-                        ],
-                      ),
-                      TextButton.icon(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          context.go('/transactions');
-                        },
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                        label: const Text('View All'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.secondary,
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
+                  // 3. Recent Transactions Ledger
+                  _SectionHeader(
+                    title: 'Recent Transactions',
+                    actionLabel: 'All Transactions',
+                    onAction: () {
+                      HapticFeedback.selectionClick();
+                      context.go('/transactions');
+                    },
                   ),
-                  const SizedBox(height: 10),
-
-                  // Recent transactions list
+                  const SizedBox(height: AppTokens.spaceSm),
                   recentAsync.when(
                     loading: () => Column(
-                      children: List.generate(3, (_) => const SkeletonTransactionTile()),
+                      children: List.generate(
+                        3,
+                        (_) => const SkeletonTransactionTile(),
+                      ),
                     ),
                     error: (e, _) => AppErrorWidget(
                       error: e,
@@ -278,24 +180,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                     data: (txs) => txs.isEmpty
                         ? const _EmptyState()
                         : Column(
-                            children: txs.map((tx) => TransactionCard(
-                              transaction: tx,
-                              onIgnoreToggle: null, // read-only on dashboard
-                            )).toList(),
+                            children: txs
+                                .map(
+                                  (tx) => TransactionCard(
+                                    transaction: tx,
+                                    onIgnoreToggle: null,
+                                  ),
+                                )
+                                .toList(),
                           ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppTokens.spaceXxl),
 
-                  // Expense breakdown comparison
-                  budgetAsync.when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, __) => const SizedBox.shrink(),
-                    data: (budget) => _ExpenseComparisonCard(budget: budget),
+                  // 4. Category Breakdown Snapshot
+                  _buildCategoryBreakdownPreview(context, ref),
+                  const SizedBox(height: AppTokens.spaceXxl),
+
+                  // 5. Spending Analytics Charts
+                  chartAsync.when(
+                    loading: () => const SkeletonBox(
+                      height: 280,
+                      borderRadius: AppTokens.radiusLg,
+                    ),
+                    error: (e, _) => AppErrorWidget(
+                      error: e,
+                      label: 'Could not load cumulative spend chart.',
+                      onRetry: () => ref.invalidate(budgetChartProvider),
+                    ),
+                    data: (chart) => ExpenseChart(chart: chart),
                   ),
-                  const SizedBox(height: 20),
-
-                  // Travel Mode toggle
-                  const TravelModeCard(),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  const SpendingSummaryChart(),
                 ]),
               ),
             ),
@@ -315,72 +230,46 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
   }
 
   SliverAppBar _buildAppBar(BuildContext context, WidgetRef ref) {
+    final nowWib = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final subtitleText = _lastSyncedAt != null
+        ? 'Synced at ${DateFormat('HH:mm').format(_lastSyncedAt!)}'
+        : DateFormat('EEEE, d MMM yyyy').format(nowWib);
+
     return SliverAppBar(
       pinned: true,
       centerTitle: false,
       backgroundColor: AppColors.background,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      title: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.secondary],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Icon(Icons.wallet_rounded, color: Colors.white, size: 20),
-              ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'BCA Ledger',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.4,
             ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Eric's Expense Tracker",
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.2,
-                      ),
-                ),
-                Text(
-                  'Overview',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                ),
-              ],
+          ),
+          Text(
+            subtitleText,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+              fontFeatures: AppTokens.tabularFigures,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
       actions: [
         IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceVariant,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Icon(Icons.logout_rounded, color: AppColors.textSecondary, size: 18),
+          icon: const Icon(
+            Icons.logout_rounded,
+            color: AppColors.textSecondary,
+            size: 20,
           ),
           onPressed: () {
             HapticFeedback.lightImpact();
@@ -388,28 +277,81 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
           },
           tooltip: 'Log Out',
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 4),
       ],
     );
   }
 
-  Widget _buildAiCategoryBreakdownCard(BuildContext context, WidgetRef ref) {
+  Widget _buildSecondaryBudgetsRow(
+    BuildContext context,
+    BudgetSummaryModel budget,
+  ) {
+    final monthCard = _TappableSurface(
+      onTap: () => _navigateToTransactions(
+        context,
+        budget.month.start,
+        budget.month.end,
+        'This Month',
+        dateBasis: 'budget',
+      ),
+      child: _CompactBudgetTile(
+        title: 'This Month',
+        subtitle: budget.month.ignoredAmount > 0
+            ? 'Excl. ${CurrencyFormatter.compact(budget.month.ignoredAmount)} ignored'
+            : 'Monthly budget',
+        spent: budget.month.realSpent,
+        budget: budget.month.budget,
+        percentUsed: budget.month.percentUsed,
+        isOverBudget: budget.month.isOverBudget,
+        accentColor: AppColors.primaryLight,
+      ),
+    );
+
+    if (budget.creditCard == null) {
+      return monthCard;
+    }
+
+    final cc = budget.creditCard!;
+    final ccCard = _TappableSurface(
+      onTap: () => _navigateToTransactions(
+        context,
+        cc.start,
+        cc.end,
+        'Credit Card Bill (${cc.cycleLabel ?? ''})',
+      ),
+      child: _CompactBudgetTile(
+        title: 'BCA Statement',
+        subtitle: cc.cycleLabel ?? '4th to 3rd',
+        spent: cc.totalSpent,
+        budget: cc.budget,
+        percentUsed: cc.percentUsed,
+        isOverBudget: cc.isOverBudget,
+        accentColor: AppColors.secondary,
+      ),
+    );
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: monthCard),
+          const SizedBox(width: AppTokens.spaceMd),
+          Expanded(child: ccCard),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryBreakdownPreview(BuildContext context, WidgetRef ref) {
     final breakdownAsync = ref.watch(categoryBreakdownProvider('month'));
     final aiSummaryAsync = ref.watch(aiSummaryProvider('month'));
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.aiPurple.withValues(alpha: 0.35)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.aiPurple.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,47 +359,51 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.aiPurple.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.donut_large_rounded,
+                      size: 18,
+                      color: AppColors.primaryLight,
                     ),
-                    child: const Icon(Icons.auto_awesome_rounded,
-                        size: 16, color: AppColors.aiPurple),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'AI & Expense Breakdown',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                    const SizedBox(width: AppTokens.spaceSm),
+                    Expanded(
+                      child: Text(
+                        'Category Breakdown',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: AppTokens.spaceSm),
               aiSummaryAsync.maybeWhen(
                 data: (resp) {
                   final (color, text) = switch (resp.ai.healthScore) {
-                    'critical' => (AppColors.error, 'Alert'),
+                    'critical' => (AppColors.error, 'Over Budget'),
                     'caution' => (AppColors.warning, 'Caution'),
-                    _ => (AppColors.success, 'Healthy'),
+                    _ => (AppColors.success, 'On Track'),
                   };
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: color, width: 0.8),
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                      border: Border.all(color: color.withValues(alpha: 0.5)),
                     ),
                     child: Text(
                       text,
                       style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: color,
                       ),
                     ),
@@ -467,25 +413,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppTokens.spaceLg),
           breakdownAsync.when(
-            loading: () => const AppSkeleton(height: 60, borderRadius: 10),
-            error: (_, __) => const Text(
-              'Open breakdown for full spending analysis.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            loading: () => const AppSkeleton(
+              height: 72,
+              borderRadius: AppTokens.radiusSm,
+            ),
+            error: (e, _) => AppErrorWidget(
+              error: e,
+              label: 'Could not load category summary.',
+              onRetry: () => ref.invalidate(categoryBreakdownProvider('month')),
             ),
             data: (data) {
               if (data.categories.isEmpty) {
-                return const Text(
-                  'No transactions recorded this month yet.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                return Text(
+                  'No transactions categorized this month yet.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 );
               }
               final topCategories = data.categories.take(3).toList();
               return Column(
-                children: [
-                  ...topCategories.map((c) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
+                children: topCategories
+                    .map(
+                      (c) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
                           children: [
                             Container(
@@ -496,66 +447,52 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
                                 shape: BoxShape.circle,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 c.categoryName,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w500),
                               ),
                             ),
                             Text(
                               '${c.percentage}%',
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: c.color,
+                                color: AppColors.textSecondary,
+                                fontFeatures: AppTokens.tabularFigures,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Text(
                               CurrencyFormatter.compact(c.totalAmount),
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textSecondary,
+                                color: AppColors.textPrimary,
+                                fontFeatures: AppTokens.tabularFigures,
                               ),
                             ),
                           ],
                         ),
-                      )),
-                ],
+                      ),
+                    )
+                    .toList(),
               );
             },
           ),
-          const SizedBox(height: 6),
-          InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              context.go('/breakdown');
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  const Text(
-                    'View Breakdown & AI Summary',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryLight,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_rounded,
-                      size: 14, color: AppColors.primaryLight),
-                ],
-              ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                context.go('/breakdown');
+              },
+              child: const Text('Open Breakdown'),
             ),
           ),
         ],
@@ -566,445 +503,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with Automati
   Widget _buildBudgetSkeleton() {
     return const Column(
       children: [
-        SkeletonBox(height: 128, borderRadius: 16),
-        SizedBox(height: 12),
-        SkeletonBox(height: 128, borderRadius: 16),
+        SkeletonBox(height: 156, borderRadius: AppTokens.radiusLg),
+        SizedBox(height: AppTokens.spaceMd),
+        Row(
+          children: [
+            Expanded(
+              child: SkeletonBox(height: 118, borderRadius: AppTokens.radiusLg),
+            ),
+            SizedBox(width: AppTokens.spaceMd),
+            Expanded(
+              child: SkeletonBox(height: 118, borderRadius: AppTokens.radiusLg),
+            ),
+          ],
+        ),
       ],
     );
   }
 }
 
-class _BudgetCard extends StatelessWidget {
-  final String label;
-  final BudgetPeriod period;
-  final bool isFeatured;
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
-  const _BudgetCard({
-    required this.label,
-    required this.period,
-    this.isFeatured = false,
-  });
-
-  Color get _progressColor {
-    if (period.isOverBudget) return AppColors.error;
-    if (period.percentUsed >= 80) return AppColors.warning;
-    return AppColors.success;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: period.isOverBudget
-              ? AppColors.error.withValues(alpha: 0.4)
-              : AppColors.border,
-        ),
-        gradient: isFeatured
-            ? LinearGradient(
-                colors: [
-                  AppColors.surface,
-                  AppColors.primary.withValues(alpha: 0.08),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Text(label,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          )),
-                  if (isFeatured) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'CURRENT',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryLight,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _progressColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _progressColor.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Text(
-                  '${period.percentUsed}%',
-                  style: TextStyle(
-                    color: _progressColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Spent', style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    CurrencyFormatter.format(period.realSpent),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          color: _progressColor,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('Budget Limit', style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    CurrencyFormatter.format(period.budget),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // Animated progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: period.percentUsed / 100),
-              duration: const Duration(milliseconds: 800),
-              curve: Curves.easeOutCubic,
-              builder: (_, value, __) => LinearProgressIndicator(
-                value: value,
-                minHeight: 7,
-                backgroundColor: AppColors.surfaceVariant,
-                valueColor: AlwaysStoppedAnimation(_progressColor),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                period.isOverBudget
-                    ? 'Over budget by ${CurrencyFormatter.format(period.realSpent - period.budget)}'
-                    : '${CurrencyFormatter.format(period.remaining)} remaining',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: _progressColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              if (period.ignoredAmount > 0)
-                Text(
-                  'Ignored: ${CurrencyFormatter.compact(period.ignoredAmount)}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textDisabled,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CreditCardBillingCard extends StatelessWidget {
-  final BudgetPeriod period;
-
-  const _CreditCardBillingCard({required this.period});
-
-  Color get _progressColor {
-    if (period.isOverBudget) return AppColors.error;
-    if (period.percentUsed >= 80) return AppColors.warning;
-    return AppColors.secondary;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cycleText = period.cycleLabel ?? '4th – 3rd';
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: period.isOverBudget
-              ? AppColors.error.withValues(alpha: 0.4)
-              : AppColors.secondary.withValues(alpha: 0.35),
-        ),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surface,
-            AppColors.secondary.withValues(alpha: 0.08),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.credit_card_rounded,
-                      size: 16,
-                      color: AppColors.secondary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Credit Card Bill',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        cycleText,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _progressColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _progressColor.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Text(
-                  '${period.percentUsed}%',
-                  style: TextStyle(
-                    color: _progressColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Current Total', style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    CurrencyFormatter.format(period.totalSpent),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          color: _progressColor,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('Limit', style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    CurrencyFormatter.format(period.budget),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: period.percentUsed / 100),
-              duration: const Duration(milliseconds: 800),
-              curve: Curves.easeOutCubic,
-              builder: (_, value, __) => LinearProgressIndicator(
-                value: value,
-                minHeight: 7,
-                backgroundColor: AppColors.surfaceVariant,
-                valueColor: AlwaysStoppedAnimation(_progressColor),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                period.isOverBudget
-                    ? 'Over limit by ${CurrencyFormatter.format(period.realSpent - period.budget)}'
-                    : '${CurrencyFormatter.format(period.remaining)} remaining',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: _progressColor,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              if (period.ignoredAmount > 0)
-                Text(
-                  'Ignored: ${CurrencyFormatter.compact(period.ignoredAmount)}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textDisabled,
-                  ),
-                )
-              else
-                Text(
-                  'Billed 4th – 3rd',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.secondary.withValues(alpha: 0.8),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ExpenseComparisonCard extends StatelessWidget {
-  final BudgetSummaryModel budget;
-
-  const _ExpenseComparisonCard({required this.budget});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Monthly Breakdown',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  )),
-          const SizedBox(height: 16),
-          _ComparisonRow(
-            label: 'Total Transactions',
-            amount: budget.month.totalSpent,
-            color: AppColors.textPrimary,
-          ),
-          const SizedBox(height: 10),
-          _ComparisonRow(
-            label: 'Actual Spent',
-            subtitle: '(excluding ignored)',
-            amount: budget.month.realSpent,
-            color: AppColors.primary,
-          ),
-          if (budget.month.ignoredAmount > 0) ...[
-            const SizedBox(height: 10),
-            _ComparisonRow(
-              label: 'Ignored Amount',
-              amount: budget.month.ignoredAmount,
-              color: AppColors.textSecondary,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ComparisonRow extends StatelessWidget {
-  final String label;
-  final String? subtitle;
-  final int amount;
-  final Color color;
-
-  const _ComparisonRow({
-    required this.label,
-    this.subtitle,
-    required this.amount,
-    required this.color,
+  const _SectionHeader({
+    required this.title,
+    this.actionLabel,
+    this.onAction,
   });
 
   @override
@@ -1012,22 +537,249 @@ class _ComparisonRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.bodyMedium),
-            if (subtitle != null)
-              Text(subtitle!, style: Theme.of(context).textTheme.labelSmall),
-          ],
-        ),
         Text(
-          CurrencyFormatter.format(amount),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
+          title,
+          style: Theme.of(context).textTheme.titleLarge,
         ),
+        if (actionLabel != null && onAction != null)
+          TextButton(
+            onPressed: onAction,
+            child: Text(actionLabel!),
+          ),
       ],
+    );
+  }
+}
+
+/// Primary focal card on the Dashboard: Weekly spending posture.
+class _WeeklyHeroBudgetCard extends StatelessWidget {
+  final BudgetPeriod period;
+
+  const _WeeklyHeroBudgetCard({required this.period});
+
+  Color get _statusColor {
+    if (period.isOverBudget) return AppColors.error;
+    if (period.percentUsed >= 80) return AppColors.warning;
+    return AppColors.primaryLight;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final barDuration = AppTokens.durationOf(context, AppTokens.motionSlow);
+
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(
+          color: period.isOverBudget
+              ? AppColors.error.withValues(alpha: 0.5)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'This Week',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: _statusColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  border: Border.all(
+                    color: _statusColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  '${period.percentUsed}% used',
+                  style: TextStyle(
+                    color: _statusColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: AppTokens.tabularFigures,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            CurrencyFormatter.format(period.realSpent),
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'of ${CurrencyFormatter.format(period.budget)} weekly limit',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+          ),
+          const SizedBox(height: AppTokens.spaceLg),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: 0,
+                end: (period.percentUsed / 100).clamp(0.0, 1.0),
+              ),
+              duration: barDuration,
+              curve: Curves.easeOutCubic,
+              builder: (_, value, __) => LinearProgressIndicator(
+                value: value,
+                minHeight: 8,
+                backgroundColor: AppColors.surfaceVariant,
+                valueColor: AlwaysStoppedAnimation(_statusColor),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                period.isOverBudget
+                    ? 'Over by ${CurrencyFormatter.format(period.realSpent - period.budget)}'
+                    : '${CurrencyFormatter.format(period.remaining)} left',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: _statusColor,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppTokens.tabularFigures,
+                    ),
+              ),
+              if (period.ignoredAmount > 0)
+                Text(
+                  'Ignored: ${CurrencyFormatter.compact(period.ignoredAmount)}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Secondary compact ledger tile for Monthly Budget and BCA Billing Cycle.
+class _CompactBudgetTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final int spent;
+  final int budget;
+  final int percentUsed;
+  final bool isOverBudget;
+  final Color accentColor;
+
+  const _CompactBudgetTile({
+    required this.title,
+    required this.subtitle,
+    required this.spent,
+    required this.budget,
+    required this.percentUsed,
+    required this.isOverBudget,
+    required this.accentColor,
+  });
+
+  Color get _barColor {
+    if (isOverBudget) return AppColors.error;
+    if (percentUsed >= 80) return AppColors.warning;
+    return accentColor;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.spaceLg),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(
+          color: isOverBudget
+              ? AppColors.error.withValues(alpha: 0.45)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+              Text(
+                '$percentUsed%',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: _barColor,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            CurrencyFormatter.compact(spent),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Limit ${CurrencyFormatter.compact(budget)}',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (percentUsed / 100).clamp(0.0, 1.0),
+              minHeight: 5,
+              backgroundColor: AppColors.surfaceVariant,
+              valueColor: AlwaysStoppedAnimation(_barColor),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1046,7 +798,7 @@ class _SyncFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton(
-      tooltip: pollState.isPolling ? 'Syncing...' : 'Sync BCA',
+      tooltip: pollState.isPolling ? 'Syncing BCA emails...' : 'Sync BCA emails',
       onPressed: pollState.isPolling
           ? null
           : () async {
@@ -1055,18 +807,16 @@ class _SyncFab extends StatelessWidget {
               final state = ref.read(pollProvider);
               if (!context.mounted) return;
               if (state.error != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(state.error!),
-                    backgroundColor: AppColors.error,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  state.error!,
+                  tone: AppSnackBarTone.error,
                 );
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(state.lastMessage ?? 'Transaction sync completed'),
-                    backgroundColor: AppColors.surfaceHighlight,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  state.lastMessage ?? 'BCA email sync completed',
+                  tone: AppSnackBarTone.success,
                 );
                 ref.invalidate(budgetProvider);
                 ref.invalidate(recentTransactionsProvider);
@@ -1081,16 +831,19 @@ class _SyncFab extends StatelessWidget {
               }
             },
       backgroundColor: AppColors.primary,
-      foregroundColor: Colors.white,
-      elevation: 4,
+      foregroundColor: AppColors.onPrimary,
+      elevation: 2,
       shape: const CircleBorder(),
       child: pollState.isPolling
           ? const SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+              child: CircularProgressIndicator(
+                color: AppColors.onPrimary,
+                strokeWidth: 2.5,
+              ),
             )
-          : const Icon(Icons.sync_rounded, color: Colors.white, size: 24),
+          : const Icon(Icons.sync_rounded, color: AppColors.onPrimary, size: 24),
     );
   }
 }
@@ -1100,57 +853,63 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 32),
-        child: Column(
-          children: [
-            const Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.textDisabled),
-            const SizedBox(height: 12),
-            Text('No Transactions Yet',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                    )),
-            const SizedBox(height: 4),
-            Text('Tap the sync button below to fetch transactions from BCA emails',
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center),
-          ],
-        ),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.receipt_long_outlined,
+            size: 36,
+            color: AppColors.textMuted,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'No transactions yet',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tap the sync button below to import BCA notification emails.',
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// A transparent wrapper that adds a ripple tap gesture over its [child]
-/// without affecting layout or visual appearance.
-class _TappableCard extends StatelessWidget {
+class _TappableSurface extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
 
-  const _TappableCard({required this.child, required this.onTap});
+  const _TappableSurface({required this.child, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Stack(
-        children: [
-          child,
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(18),
-                splashColor: AppColors.primary.withValues(alpha: 0.08),
-                highlightColor: AppColors.primary.withValues(alpha: 0.04),
-              ),
+    return Stack(
+      children: [
+        child,
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+              splashColor: AppColors.primaryLight.withValues(alpha: 0.08),
+              highlightColor: AppColors.surfaceHighlight.withValues(alpha: 0.25),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

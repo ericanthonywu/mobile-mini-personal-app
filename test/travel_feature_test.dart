@@ -190,9 +190,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify THIS YEAR total and active months breakdown
+      // Verify YTD total and active months breakdown
       expect(find.text('Travel Expenses'), findsOneWidget);
-      expect(find.text('THIS YEAR (2026)'), findsOneWidget);
+      expect(find.text('2026 Year-to-Date'), findsOneWidget);
       expect(find.text('Travel Months in 2026'), findsOneWidget);
       expect(find.text('By Month'), findsOneWidget);
       expect(find.text('Yearly History'), findsOneWidget);

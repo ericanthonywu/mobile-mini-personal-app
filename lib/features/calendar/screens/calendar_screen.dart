@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/calendar/models/calendar_model.dart';
 import 'package:expense_tracker/features/calendar/providers/calendar_provider.dart';
@@ -38,9 +39,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
   ];
 
-  String _formatDateKey(DateTime dt) {
-    return DateFormat('yyyy-MM-dd').format(dt);
-  }
+  String _formatDateKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
 
   void _refreshCurrentView() {
     HapticFeedback.lightImpact();
@@ -105,17 +104,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _refreshCurrentView,
-            tooltip: 'Refresh',
+            tooltip: 'Refresh calendar',
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
-          // Segmented View Mode Switcher: Daily | Monthly | Yearly
           _buildModeSwitcher(mode),
-
-          // Main View Content
           Expanded(
             child: switch (mode) {
               CalendarViewMode.daily => _buildDailyView(),
@@ -128,51 +124,50 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Segmented Mode Switcher (Daily, Monthly, Yearly)
-  // ---------------------------------------------------------------------------
   Widget _buildModeSwitcher(CalendarViewMode activeMode) {
+    final animDuration = AppTokens.durationOf(context, AppTokens.motionFast);
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: CalendarViewMode.values.map((mode) {
           final isSelected = mode == activeMode;
           return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                ref.read(selectedCalendarModeProvider.notifier).state = mode;
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  mode.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? Colors.white : AppColors.textSecondary,
+            child: Semantics(
+              button: true,
+              selected: isSelected,
+              label: '${mode.label} calendar view',
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(selectedCalendarModeProvider.notifier).state = mode;
+                },
+                borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                child: AnimatedContainer(
+                  duration: animDuration,
+                  curve: Curves.easeInOut,
+                  constraints: const BoxConstraints(minHeight: 40),
+                  decoration: BoxDecoration(
+                    color: isSelected ? AppColors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    mode.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? AppColors.onPrimary
+                          : AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -184,7 +179,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   // ===========================================================================
-  // 1. DAILY VIEW ("daily see daily")
+  // 1. DAILY VIEW
   // ===========================================================================
   Widget _buildDailyView() {
     final selectedDate = ref.watch(selectedCalendarDateProvider);
@@ -197,7 +192,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         selectedDate.day == now.day;
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: AppColors.primaryLight,
       backgroundColor: AppColors.surface,
       onRefresh: () async {
         ref.invalidate(calendarDailyProvider(dateKey));
@@ -206,20 +201,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          32 + MediaQuery.of(context).padding.bottom,
+        ),
         children: [
-          // Day navigation bar
           _buildDayNavBar(selectedDate, isToday),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: AppTokens.spaceMd),
           dailyAsync.when(
             loading: () => const Column(
               children: [
-                AppSkeleton(height: 140, borderRadius: 18),
-                SizedBox(height: 16),
-                AppSkeleton(height: 70, borderRadius: 14),
-                SizedBox(height: 10),
-                AppSkeleton(height: 70, borderRadius: 14),
+                AppSkeleton(height: 140, borderRadius: AppTokens.radiusLg),
+                SizedBox(height: AppTokens.spaceLg),
+                AppSkeleton(height: 70, borderRadius: AppTokens.radiusLg),
+                SizedBox(height: AppTokens.spaceSm),
+                AppSkeleton(height: 70, borderRadius: AppTokens.radiusLg),
               ],
             ),
             error: (err, _) => AppErrorWidget(
@@ -229,60 +227,55 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             data: (daily) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Hero card showing daily total expense
                 _buildDailyHeroCard(daily, isToday),
-                const SizedBox(height: 20),
-
-                // Transactions on this day
+                const SizedBox(height: AppTokens.spaceXl),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       'Transactions (${daily.transactionCount})',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: AppTokens.tabularFigures,
+                          ),
                     ),
                     if (daily.transactionCount > 0)
-                      TextButton.icon(
+                      TextButton(
                         onPressed: () {
-                          // Jump to Transactions screen with date filter
-                          final from = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, 0, 0, 0);
-                          final to = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, 23, 59, 59, 999);
-                          final label = daily.formattedDate;
+                          final from = DateTime(selectedDate.year,
+                              selectedDate.month, selectedDate.day, 0, 0, 0);
+                          final to = DateTime(
+                              selectedDate.year,
+                              selectedDate.month,
+                              selectedDate.day,
+                              23,
+                              59,
+                              59,
+                              999);
                           ref.read(transactionProvider.notifier).applyFilters(
-                            ref.read(transactionProvider).filters.copyWith(
-                              dateFrom: from,
-                              dateTo: to,
-                              isIgnored: false,
-                            ),
-                            dateLabel: label,
-                          );
+                                ref.read(transactionProvider).filters.copyWith(
+                                      dateFrom: from,
+                                      dateTo: to,
+                                      isIgnored: false,
+                                    ),
+                                dateLabel: daily.formattedDate,
+                              );
                           context.go('/transactions');
                         },
-                        icon: const Icon(Icons.open_in_new_rounded, size: 13),
-                        label: const Text('Open in Transactions'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.secondary,
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
+                        child: const Text('Open in Transactions'),
                       ),
                   ],
                 ),
-                const SizedBox(height: 10),
-
+                const SizedBox(height: AppTokens.spaceSm),
                 if (daily.transactions.isEmpty)
                   _buildEmptyDayCard()
                 else
-                  ...daily.transactions.map((tx) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: TransactionCard(
-                          transaction: tx,
-                          onIgnoreToggle: null, // Read-only in calendar
-                        ),
-                      )),
+                  ...daily.transactions.map(
+                    (tx) => TransactionCard(
+                      transaction: tx,
+                      onIgnoreToggle: null,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -293,17 +286,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Widget _buildDayNavBar(DateTime selectedDate, bool isToday) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_left_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () {
               HapticFeedback.selectionClick();
               ref.read(selectedCalendarDateProvider.notifier).state =
@@ -311,86 +307,89 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             },
             tooltip: 'Previous Day',
           ),
-          InkWell(
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: selectedDate,
-                firstDate: DateTime(2020),
-                lastDate: DateTime(2100),
-                builder: (context, child) {
-                  return Theme(
-                    data: Theme.of(context).copyWith(
-                      colorScheme: const ColorScheme.dark(
-                        primary: AppColors.primary,
-                        onPrimary: Colors.white,
-                        surface: AppColors.surface,
-                        onSurface: AppColors.textPrimary,
+          Expanded(
+            child: InkWell(
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: selectedDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                  builder: (context, child) {
+                    return Theme(
+                      data: Theme.of(context).copyWith(
+                        colorScheme: const ColorScheme.dark(
+                          primary: AppColors.primary,
+                          onPrimary: AppColors.onPrimary,
+                          surface: AppColors.surface,
+                          onSurface: AppColors.textPrimary,
+                        ),
+                      ),
+                      child: child!,
+                    );
+                  },
+                );
+                if (picked != null) {
+                  ref.read(selectedCalendarDateProvider.notifier).state =
+                      picked;
+                }
+              },
+              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: AppTokens.minTapTarget,
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_rounded,
+                      size: 16,
+                      color: AppColors.primaryLight,
+                    ),
+                    const SizedBox(width: AppTokens.spaceSm),
+                    Flexible(
+                      child: Text(
+                        '${_dayNames[selectedDate.weekday - 1]}, ${selectedDate.day} ${_monthShortNames[selectedDate.month - 1]} ${selectedDate.year}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
                     ),
-                    child: child!,
-                  );
-                },
-              );
-              if (picked != null) {
-                ref.read(selectedCalendarDateProvider.notifier).state = picked;
-              }
-            },
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.secondary),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${_dayNames[selectedDate.weekday - 1]}, ${selectedDate.day} ${_monthShortNames[selectedDate.month - 1]} ${selectedDate.year}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          Row(
-            children: [
-              if (!isToday)
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    ref.read(selectedCalendarDateProvider.notifier).state = DateTime.now();
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.primaryLight, width: 0.8),
-                    ),
-                    child: const Text(
-                      'Today',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primaryLight,
-                      ),
-                    ),
-                  ),
-                ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded, color: AppColors.textPrimary),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  ref.read(selectedCalendarDateProvider.notifier).state =
-                      selectedDate.add(const Duration(days: 1));
-                },
-                tooltip: 'Next Day',
+          if (!isToday)
+            TextButton(
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                ref.read(selectedCalendarDateProvider.notifier).state =
+                    DateTime.now();
+              },
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(44, 44),
               ),
-            ],
+              child: const Text('Today'),
+            ),
+          IconButton(
+            icon: const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textPrimary,
+            ),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              ref.read(selectedCalendarDateProvider.notifier).state =
+                  selectedDate.add(const Duration(days: 1));
+            },
+            tooltip: 'Next Day',
           ),
         ],
       ),
@@ -402,30 +401,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final isAboveAvg = diffFromAvg > 0;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: daily.totalSpent > 0 ? AppColors.primary.withValues(alpha: 0.4) : AppColors.border,
-        ),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surface,
-            daily.totalSpent > 0
-                ? AppColors.primary.withValues(alpha: 0.12)
-                : AppColors.surfaceVariant.withValues(alpha: 0.4),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -433,64 +413,54 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.today_rounded, size: 16, color: AppColors.primaryLight),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isToday ? "Today's Spending" : 'Daily Spending',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              Text(
+                isToday ? "Today's Spending" : 'Daily Spending',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  '${daily.transactionCount} ${daily.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
+                  '${daily.transactionCount} ${daily.transactionCount == 1 ? 'tx' : 'txs'}',
                   style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
+                    fontFeatures: AppTokens.tabularFigures,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Text(
             CurrencyFormatter.format(daily.totalSpent),
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.5,
-            ),
+            style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTokens.spaceMd),
           const Divider(color: AppColors.divider, height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTokens.spaceMd),
           Row(
             children: [
               Icon(
                 daily.totalSpent == 0
-                    ? Icons.celebration_rounded
-                    : (isAboveAvg ? Icons.trending_up_rounded : Icons.trending_down_rounded),
+                    ? Icons.check_circle_outline_rounded
+                    : (isAboveAvg
+                        ? Icons.trending_up_rounded
+                        : Icons.trending_down_rounded),
                 size: 16,
                 color: daily.totalSpent == 0
                     ? AppColors.success
@@ -500,13 +470,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               Expanded(
                 child: Text(
                   daily.totalSpent == 0
-                      ? 'Zero-spend day! Daily avg this month: ${CurrencyFormatter.compact(daily.monthDailyAverage)}'
+                      ? 'Zero-spend day. Monthly daily avg: ${CurrencyFormatter.compact(daily.monthDailyAverage)}'
                       : (isAboveAvg
                           ? '+${CurrencyFormatter.compact(diffFromAvg)} above daily average (${CurrencyFormatter.compact(daily.monthDailyAverage)})'
                           : '${CurrencyFormatter.compact(diffFromAvg.abs())} below daily average (${CurrencyFormatter.compact(daily.monthDailyAverage)})'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
+                    fontFeatures: AppTokens.tabularFigures,
                     color: daily.totalSpent == 0
                         ? AppColors.success
                         : (isAboveAvg ? AppColors.warning : AppColors.success),
@@ -526,13 +497,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: const Column(
         children: [
-          Icon(Icons.event_available_rounded, size: 44, color: AppColors.textDisabled),
-          SizedBox(height: 12),
+          Icon(
+            Icons.event_available_rounded,
+            size: 40,
+            color: AppColors.textMuted,
+          ),
+          SizedBox(height: AppTokens.spaceMd),
           Text(
             'No Spending',
             style: TextStyle(
@@ -545,7 +520,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           Text(
             'No transactions recorded on this date.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
         ],
       ),
@@ -553,16 +528,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   // ===========================================================================
-  // 2. MONTHLY VIEW ("monthly see monthly")
+  // 2. MONTHLY VIEW
   // ===========================================================================
   Widget _buildMonthlyView() {
     final year = ref.watch(selectedCalendarYearProvider);
     final month = ref.watch(selectedCalendarMonthProvider);
     final selectedGridDay = ref.watch(selectedCalendarGridDayProvider);
-    final monthlyAsync = ref.watch(calendarMonthlyProvider((year: year, month: month)));
+    final monthlyAsync =
+        ref.watch(calendarMonthlyProvider((year: year, month: month)));
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: AppColors.primaryLight,
       backgroundColor: AppColors.surface,
       onRefresh: () async {
         ref.invalidate(calendarMonthlyProvider((year: year, month: month)));
@@ -571,36 +547,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          32 + MediaQuery.of(context).padding.bottom,
+        ),
         children: [
-          // Month navigation bar
           _buildMonthNavBar(year, month),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: AppTokens.spaceMd),
           monthlyAsync.when(
             loading: () => const Column(
               children: [
-                AppSkeleton(height: 120, borderRadius: 18),
-                SizedBox(height: 16),
-                AppSkeleton(height: 280, borderRadius: 20),
+                AppSkeleton(height: 130, borderRadius: AppTokens.radiusLg),
+                SizedBox(height: AppTokens.spaceLg),
+                AppSkeleton(height: 280, borderRadius: AppTokens.radiusLg),
               ],
             ),
             error: (err, _) => AppErrorWidget(
               error: err,
-              onRetry: () => ref.invalidate(calendarMonthlyProvider((year: year, month: month))),
+              onRetry: () => ref.invalidate(
+                calendarMonthlyProvider((year: year, month: month)),
+              ),
             ),
             data: (monthly) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Month summary hero card ("monthly see monthly")
                 _buildMonthHeroCard(monthly),
-                const SizedBox(height: 16),
-
-                // Month Calendar Grid Card
+                const SizedBox(height: AppTokens.spaceLg),
                 _buildMonthCalendarGrid(monthly, selectedGridDay),
-                const SizedBox(height: 20),
-
-                // Selected Day Transaction Details
+                const SizedBox(height: AppTokens.spaceXl),
                 _buildSelectedDayDetail(monthly, selectedGridDay),
               ],
             ),
@@ -612,24 +588,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Widget _buildMonthNavBar(int year, int month) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_left_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () {
               HapticFeedback.selectionClick();
               if (month == 1) {
                 ref.read(selectedCalendarMonthProvider.notifier).state = 12;
-                ref.read(selectedCalendarYearProvider.notifier).state = year - 1;
+                ref.read(selectedCalendarYearProvider.notifier).state =
+                    year - 1;
               } else {
-                ref.read(selectedCalendarMonthProvider.notifier).state = month - 1;
+                ref.read(selectedCalendarMonthProvider.notifier).state =
+                    month - 1;
               }
               ref.read(selectedCalendarGridDayProvider.notifier).state = null;
             },
@@ -641,17 +622,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               fontSize: 16,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
+              fontFeatures: AppTokens.tabularFigures,
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.chevron_right_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () {
               HapticFeedback.selectionClick();
               if (month == 12) {
                 ref.read(selectedCalendarMonthProvider.notifier).state = 1;
-                ref.read(selectedCalendarYearProvider.notifier).state = year + 1;
+                ref.read(selectedCalendarYearProvider.notifier).state =
+                    year + 1;
               } else {
-                ref.read(selectedCalendarMonthProvider.notifier).state = month + 1;
+                ref.read(selectedCalendarMonthProvider.notifier).state =
+                    month + 1;
               }
               ref.read(selectedCalendarGridDayProvider.notifier).state = null;
             },
@@ -664,26 +651,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Widget _buildMonthHeroCard(CalendarMonthlyModel monthly) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surface,
-            AppColors.primary.withValues(alpha: 0.1),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -691,88 +663,79 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.calendar_month_rounded, size: 16, color: AppColors.primaryLight),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Total for ${monthly.monthName}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              Text(
+                'Total for ${monthly.monthName}',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  '${monthly.transactionCount} ${monthly.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
+                  '${monthly.transactionCount} ${monthly.transactionCount == 1 ? 'tx' : 'txs'}',
                   style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
+                    fontFeatures: AppTokens.tabularFigures,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             CurrencyFormatter.format(monthly.totalSpent),
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-              letterSpacing: -0.5,
-            ),
+            style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
           ),
-          const SizedBox(height: 16),
-          // 3 Metrics: Daily avg, Active days, Peak day
-          Row(
-            children: [
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Avg / Day',
-                  value: CurrencyFormatter.compact(monthly.averageDailySpent),
-                  icon: Icons.bar_chart_rounded,
-                  iconColor: AppColors.secondary,
+          const SizedBox(height: AppTokens.spaceLg),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Avg / Day',
+                    value: CurrencyFormatter.compact(monthly.averageDailySpent),
+                    icon: Icons.bar_chart_rounded,
+                    iconColor: AppColors.secondary,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Active Days',
-                  value: '${monthly.activeDays} ${monthly.activeDays == 1 ? 'day' : 'days'}',
-                  icon: Icons.event_repeat_rounded,
-                  iconColor: AppColors.primaryLight,
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Active Days',
+                    value:
+                        '${monthly.activeDays} ${monthly.activeDays == 1 ? 'day' : 'days'}',
+                    icon: Icons.event_repeat_rounded,
+                    iconColor: AppColors.primaryLight,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Peak Day',
-                  value: monthly.highestDay != null
-                      ? 'Day ${monthly.highestDay!.day} (${CurrencyFormatter.compact(monthly.highestDay!.amount)})'
-                      : '-',
-                  icon: Icons.trending_up_rounded,
-                  iconColor: AppColors.warning,
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Peak Day',
+                    value: monthly.highestDay != null
+                        ? 'Day ${monthly.highestDay!.day} (${CurrencyFormatter.compact(monthly.highestDay!.amount)})'
+                        : '-',
+                    icon: Icons.trending_up_rounded,
+                    iconColor: AppColors.warning,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -786,10 +749,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required Color iconColor,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -797,14 +760,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 12, color: iconColor),
+              Icon(icon, size: 13, color: iconColor),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -815,9 +781,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
+              fontFeatures: AppTokens.tabularFigures,
             ),
           ),
         ],
@@ -825,26 +792,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  Widget _buildMonthCalendarGrid(CalendarMonthlyModel monthly, String? selectedGridDay) {
+  Widget _buildMonthCalendarGrid(
+    CalendarMonthlyModel monthly,
+    String? selectedGridDay,
+  ) {
     if (monthly.days.isEmpty) return const SizedBox.shrink();
 
-    // The first day's weekday (1 = Monday, ..., 7 = Sunday)
     final firstDayOfWeek = monthly.days.first.dayOfWeek;
-    final leadingEmptyCells = firstDayOfWeek - 1; // 0 for Monday
-
-    final now = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final leadingEmptyCells = firstDayOfWeek - 1;
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final cellAnim = AppTokens.durationOf(context, AppTokens.motionFast);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTokens.spaceLg),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         children: [
-          // Weekday header row (Mon..Sun)
           Row(
             children: _weekDayLabels.map((lbl) {
               final isWeekend = lbl == 'Sat' || lbl == 'Sun';
@@ -855,7 +822,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: isWeekend ? AppColors.secondary : AppColors.textSecondary,
+                      color: isWeekend
+                          ? AppColors.secondary
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ),
@@ -865,8 +834,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           const SizedBox(height: 10),
           const Divider(color: AppColors.divider, height: 1),
           const SizedBox(height: 10),
-
-          // Days grid
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -875,11 +842,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               crossAxisCount: 7,
               crossAxisSpacing: 4,
               mainAxisSpacing: 6,
-              childAspectRatio: 0.85,
+              childAspectRatio: 0.78,
             ),
             itemBuilder: (context, index) {
               if (index < leadingEmptyCells) {
-                return const SizedBox.shrink(); // empty padding cell
+                return const SizedBox.shrink();
               }
 
               final dayItem = monthly.days[index - leadingEmptyCells];
@@ -887,92 +854,80 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               final isCurrentToday = dayItem.date == todayStr;
               final hasExpense = dayItem.totalSpent > 0;
 
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  ref.read(selectedCalendarGridDayProvider.notifier).state =
-                      isSelected ? null : dayItem.date;
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.35)
-                        : (hasExpense
-                            ? AppColors.surfaceVariant
-                            : Colors.transparent),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
+              return Semantics(
+                button: true,
+                selected: isSelected,
+                label:
+                    'Day ${dayItem.day}, spent ${CurrencyFormatter.format(dayItem.totalSpent)}',
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(selectedCalendarGridDayProvider.notifier).state =
+                        isSelected ? null : dayItem.date;
+                  },
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  child: AnimatedContainer(
+                    duration: cellAnim,
+                    decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primaryLight
-                          : (isCurrentToday
-                              ? AppColors.secondary
-                              : (hasExpense ? AppColors.border : Colors.transparent)),
-                      width: isSelected ? 1.5 : 1.0,
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Day Number & Today indicator
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '${dayItem.day}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isCurrentToday || isSelected
-                                  ? FontWeight.w800
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? Colors.white
-                                  : (isCurrentToday
-                                      ? AppColors.secondary
-                                      : (hasExpense
-                                          ? AppColors.textPrimary
-                                          : AppColors.textDisabled)),
-                            ),
-                          ),
-                          if (isCurrentToday) ...[
-                            const SizedBox(width: 2),
-                            Container(
-                              width: 4,
-                              height: 4,
-                              decoration: const BoxDecoration(
-                                color: AppColors.secondary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ],
-                        ],
+                          ? AppColors.primary
+                          : (hasExpense
+                              ? AppColors.surfaceVariant
+                              : Colors.transparent),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primary
+                            : (isCurrentToday
+                                ? AppColors.secondary
+                                : (hasExpense
+                                    ? AppColors.border
+                                    : Colors.transparent)),
+                        width: isSelected || isCurrentToday ? 1.4 : 1.0,
                       ),
-
-                      // Spending badge / compact amount
-                      if (hasExpense)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1.5),
-                          decoration: BoxDecoration(
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 5,
+                      horizontal: 2,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${dayItem.day}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFeatures: AppTokens.tabularFigures,
+                            fontWeight: isCurrentToday || isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isSelected
-                                ? AppColors.primary
-                                : AppColors.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(4),
+                                ? AppColors.onPrimary
+                                : (isCurrentToday
+                                    ? AppColors.secondary
+                                    : (hasExpense
+                                        ? AppColors.textPrimary
+                                        : AppColors.textMuted)),
                           ),
-                          child: Text(
+                        ),
+                        if (hasExpense)
+                          Text(
                             CurrencyFormatter.compact(dayItem.totalSpent),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 9,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: isSelected ? Colors.white : AppColors.primaryLight,
+                              fontFeatures: AppTokens.tabularFigures,
+                              color: isSelected
+                                  ? AppColors.onPrimary
+                                  : AppColors.primaryLight,
                             ),
-                          ),
-                        )
-                      else
-                        const SizedBox(height: 12),
-                    ],
+                          )
+                        else
+                          const SizedBox(height: 12),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -983,24 +938,27 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
   }
 
-  Widget _buildSelectedDayDetail(CalendarMonthlyModel monthly, String? selectedGridDay) {
+  Widget _buildSelectedDayDetail(
+    CalendarMonthlyModel monthly,
+    String? selectedGridDay,
+  ) {
     if (selectedGridDay == null) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppTokens.spaceLg),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
           border: Border.all(color: AppColors.border),
         ),
         child: const Row(
           children: [
             Icon(Icons.touch_app_rounded, size: 20, color: AppColors.secondary),
-            SizedBox(width: 12),
+            SizedBox(width: AppTokens.spaceMd),
             Expanded(
               child: Text(
-                'Tap any date on the calendar to view its transactions.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                'Tap any date on the calendar to inspect its transactions.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
             ),
           ],
@@ -1008,7 +966,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       );
     }
 
-    // Filter transactions on that day
     final dayTxs = monthly.transactions.where((tx) {
       final txDateStr = DateFormat('yyyy-MM-dd').format(tx.transactionDate);
       return txDateStr == selectedGridDay;
@@ -1016,14 +973,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     final dayTotal = dayTxs.fold<int>(0, (sum, tx) => sum + tx.netAmount);
     final parsedDate = DateTime.tryParse(selectedGridDay) ?? DateTime.now();
-    final formattedDay = '${parsedDate.day} ${_monthNames[parsedDate.month - 1]} ${parsedDate.year}';
+    final formattedDay =
+        '${parsedDate.day} ${_monthNames[parsedDate.month - 1]} ${parsedDate.year}';
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTokens.spaceLg),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.borderStrong),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1038,76 +996,76 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     Text(
                       formattedDay,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Total: ${CurrencyFormatter.format(dayTotal)} • ${dayTxs.length} ${dayTxs.length == 1 ? 'Transaction' : 'Transactions'}',
+                      '${CurrencyFormatter.format(dayTotal)} · ${dayTxs.length} ${dayTxs.length == 1 ? 'tx' : 'txs'}',
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.secondary,
+                        color: AppColors.primaryLight,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                   ],
                 ),
               ),
-              FilledButton.icon(
+              FilledButton(
                 onPressed: () {
-                  // Switch to Daily view for this date
-                  ref.read(selectedCalendarDateProvider.notifier).state = parsedDate;
-                  ref.read(selectedCalendarModeProvider.notifier).state = CalendarViewMode.daily;
+                  ref.read(selectedCalendarDateProvider.notifier).state =
+                      parsedDate;
+                  ref.read(selectedCalendarModeProvider.notifier).state =
+                      CalendarViewMode.daily;
                 },
-                icon: const Icon(Icons.open_in_full_rounded, size: 12),
-                label: const Text('Daily View', style: TextStyle(fontSize: 11)),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  minimumSize: const Size(0, AppTokens.minTapTarget),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
+                child: const Text('Daily View'),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTokens.spaceMd),
           const Divider(color: AppColors.divider, height: 1),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: AppTokens.spaceMd),
           if (dayTxs.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: Text(
                   'No transactions recorded on this date.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             )
           else
-            ...dayTxs.map((tx) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TransactionCard(
-                    transaction: tx,
-                    onIgnoreToggle: null,
-                  ),
-                )),
+            ...dayTxs.map(
+              (tx) => TransactionCard(
+                transaction: tx,
+                onIgnoreToggle: null,
+              ),
+            ),
         ],
       ),
     );
   }
 
   // ===========================================================================
-  // 3. YEARLY VIEW ("yearly see avg monthly")
+  // 3. YEARLY VIEW
   // ===========================================================================
   Widget _buildYearlyView() {
     final year = ref.watch(selectedCalendarYearProvider);
     final yearlyAsync = ref.watch(calendarYearlyProvider(year));
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: AppColors.primaryLight,
       backgroundColor: AppColors.surface,
       onRefresh: () async {
         ref.invalidate(calendarYearlyProvider(year));
@@ -1116,18 +1074,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          32 + MediaQuery.of(context).padding.bottom,
+        ),
         children: [
-          // Year navigation bar
           _buildYearNavBar(year),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: AppTokens.spaceMd),
           yearlyAsync.when(
             loading: () => const Column(
               children: [
-                AppSkeleton(height: 150, borderRadius: 20),
-                SizedBox(height: 16),
-                AppSkeleton(height: 250, borderRadius: 18),
+                AppSkeleton(height: 156, borderRadius: AppTokens.radiusLg),
+                SizedBox(height: AppTokens.spaceLg),
+                AppSkeleton(height: 250, borderRadius: AppTokens.radiusLg),
               ],
             ),
             error: (err, _) => AppErrorWidget(
@@ -1137,34 +1098,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             data: (yearly) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Prominent Hero Card for Avg Monthly ("yearly see avg monthly")
                 _buildYearlyHeroCard(yearly),
-                const SizedBox(height: 20),
-
-                // 12-Month Expense Cards
+                const SizedBox(height: AppTokens.spaceXl),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       '12-Month Breakdown',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                     Text(
-                      'Tap a month for details',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary.withValues(alpha: 0.8),
-                      ),
+                      'Tap a month',
+                      style: Theme.of(context).textTheme.labelSmall,
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-
-                // 12 months grid / list
                 ...yearly.months.map((m) => _buildYearMonthTile(yearly, m)),
               ],
             ),
@@ -1176,17 +1127,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Widget _buildYearNavBar(int year) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_left_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () {
               HapticFeedback.selectionClick();
               ref.read(selectedCalendarYearProvider.notifier).state = year - 1;
@@ -1195,20 +1149,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
           Row(
             children: [
-              const Icon(Icons.calendar_today_rounded, size: 16, color: AppColors.primaryLight),
-              const SizedBox(width: 8),
+              const Icon(
+                Icons.calendar_today_rounded,
+                size: 16,
+                color: AppColors.primaryLight,
+              ),
+              const SizedBox(width: AppTokens.spaceSm),
               Text(
                 'Year $year',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
+                  fontFeatures: AppTokens.tabularFigures,
                 ),
               ),
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.chevron_right_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () {
               HapticFeedback.selectionClick();
               ref.read(selectedCalendarYearProvider.notifier).state = year + 1;
@@ -1222,89 +1184,44 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   Widget _buildYearlyHeroCard(CalendarYearlyModel yearly) {
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.secondary.withValues(alpha: 0.4), width: 1.2),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surface,
-            AppColors.secondary.withValues(alpha: 0.12),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.secondary.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Hero Badge & Title: "yearly see avg monthly"
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          const Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.analytics_rounded, size: 16, color: AppColors.secondary),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Average Monthly Spending',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+              Icon(
+                Icons.analytics_rounded,
+                size: 18,
+                color: AppColors.secondary,
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.secondary, width: 0.8),
-                ),
-                child: const Text(
-                  'AVG MONTHLY',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.secondary,
-                    letterSpacing: 0.5,
-                  ),
+              SizedBox(width: AppTokens.spaceSm),
+              Text(
+                'Average Monthly Spending',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Big prominent average monthly amount!
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
                 CurrencyFormatter.format(yearly.averageMonthlySpent),
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.5,
-                ),
+                style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppTokens.tabularFigures,
+                    ),
               ),
               const SizedBox(width: 6),
               const Text(
@@ -1320,49 +1237,49 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           const SizedBox(height: 6),
           Text(
             'Calculated from ${CurrencyFormatter.compact(yearly.totalSpent)} across ${yearly.elapsedMonths} ${yearly.elapsedMonths == 1 ? 'month' : 'months'}.',
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTokens.spaceLg),
           const Divider(color: AppColors.divider, height: 1),
-          const SizedBox(height: 16),
-
-          // Secondary metrics: Annual Total, Highest Month, Lowest Month
-          Row(
-            children: [
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Annual Total',
-                  value: CurrencyFormatter.compact(yearly.totalSpent),
-                  icon: Icons.account_balance_wallet_rounded,
-                  iconColor: AppColors.primaryLight,
+          const SizedBox(height: AppTokens.spaceLg),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Annual',
+                    value: CurrencyFormatter.compact(yearly.totalSpent),
+                    icon: Icons.account_balance_wallet_rounded,
+                    iconColor: AppColors.primaryLight,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Highest Month',
-                  value: yearly.highestMonth != null
-                      ? '${yearly.highestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.highestMonth!.amount)})'
-                      : '-',
-                  icon: Icons.trending_up_rounded,
-                  iconColor: AppColors.warning,
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Highest',
+                    value: yearly.highestMonth != null
+                        ? '${yearly.highestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.highestMonth!.amount)})'
+                        : '-',
+                    icon: Icons.trending_up_rounded,
+                    iconColor: AppColors.warning,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMiniStat(
-                  label: 'Lowest Month',
-                  value: yearly.lowestMonth != null
-                      ? '${yearly.lowestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.lowestMonth!.amount)})'
-                      : '-',
-                  icon: Icons.trending_down_rounded,
-                  iconColor: AppColors.success,
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: _buildMiniStat(
+                    label: 'Lowest',
+                    value: yearly.lowestMonth != null
+                        ? '${yearly.lowestMonth!.monthName.substring(0, 3)} (${CurrencyFormatter.compact(yearly.lowestMonth!.amount)})'
+                        : '-',
+                    icon: Icons.trending_down_rounded,
+                    iconColor: AppColors.success,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1375,26 +1292,27 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final isAboveAvg = m.diffFromAvg > 0;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppTokens.spaceSm),
       child: Material(
-        color: Colors.transparent,
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          side: BorderSide(
+            color: m.totalSpent > 0
+                ? AppColors.border
+                : AppColors.border.withValues(alpha: 0.6),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () {
-            // Jump directly to Monthly mode for this month!
             HapticFeedback.selectionClick();
             ref.read(selectedCalendarMonthProvider.notifier).state = m.month;
-            ref.read(selectedCalendarModeProvider.notifier).state = CalendarViewMode.monthly;
+            ref.read(selectedCalendarModeProvider.notifier).state =
+                CalendarViewMode.monthly;
           },
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: m.totalSpent > 0 ? AppColors.border : AppColors.border.withValues(alpha: 0.5),
-              ),
-            ),
             child: Column(
               children: [
                 Row(
@@ -1403,27 +1321,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     Row(
                       children: [
                         Container(
-                          width: 32,
+                          width: 38,
                           height: 32,
                           decoration: BoxDecoration(
                             color: m.totalSpent > 0
-                                ? AppColors.primary.withValues(alpha: 0.2)
+                                ? AppColors.primary.withValues(alpha: 0.14)
                                 : AppColors.surfaceVariant,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius:
+                                BorderRadius.circular(AppTokens.radiusSm),
                           ),
                           alignment: Alignment.center,
                           child: Text(
                             m.shortName,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: m.totalSpent > 0
                                   ? AppColors.primaryLight
-                                  : AppColors.textDisabled,
+                                  : AppColors.textMuted,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: AppTokens.spaceMd),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1438,7 +1357,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             Text(
                               '${m.transactionCount} ${m.transactionCount == 1 ? 'Transaction' : 'Transactions'}',
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: AppColors.textSecondary,
                               ),
                             ),
@@ -1454,9 +1373,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
+                            fontFeatures: AppTokens.tabularFigures,
                             color: m.totalSpent > 0
                                 ? AppColors.textPrimary
-                                : AppColors.textDisabled,
+                                : AppColors.textMuted,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -1468,16 +1388,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     ? Icons.arrow_drop_up_rounded
                                     : Icons.arrow_drop_down_rounded,
                                 size: 16,
-                                color: isAboveAvg ? AppColors.warning : AppColors.success,
+                                color: isAboveAvg
+                                    ? AppColors.warning
+                                    : AppColors.success,
                               ),
                               Text(
                                 isAboveAvg
                                     ? '+${CurrencyFormatter.compact(m.diffFromAvg)}'
                                     : '-${CurrencyFormatter.compact(m.diffFromAvg.abs())}',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: isAboveAvg ? AppColors.warning : AppColors.success,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                  color: isAboveAvg
+                                      ? AppColors.warning
+                                      : AppColors.success,
                                 ),
                               ),
                             ],
@@ -1485,7 +1410,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         else
                           const Text(
                             '-',
-                            style: TextStyle(fontSize: 10, color: AppColors.textDisabled),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                       ],
                     ),
@@ -1493,15 +1421,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
                 if (m.totalSpent > 0 && avg > 0) ...[
                   const SizedBox(height: 10),
-                  // Progress bar showing month spend relative to avg
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
                       value: (ratio / 1.5).clamp(0.0, 1.0),
-                      minHeight: 4,
+                      minHeight: 5,
                       backgroundColor: AppColors.surfaceVariant,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        isAboveAvg ? AppColors.warning : AppColors.primary,
+                        isAboveAvg ? AppColors.warning : AppColors.primaryLight,
                       ),
                     ),
                   ),

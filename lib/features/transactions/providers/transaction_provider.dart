@@ -3,6 +3,7 @@ import 'package:expense_tracker/core/network/api_client.dart';
 import 'package:expense_tracker/core/network/api_endpoints.dart';
 import 'package:expense_tracker/features/transactions/models/transaction_model.dart';
 import 'package:expense_tracker/features/budget/providers/budget_provider.dart';
+import 'package:expense_tracker/features/calendar/providers/calendar_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_summary_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_chart_provider.dart';
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
@@ -14,6 +15,7 @@ class TransactionFilters {
   final bool? isIgnored;
   final DateTime? dateFrom;
   final DateTime? dateTo;
+  final String dateBasis;
   final String? search;
   final String sortBy;
   final String sortOrder;
@@ -25,6 +27,7 @@ class TransactionFilters {
     this.isIgnored,
     this.dateFrom,
     this.dateTo,
+    this.dateBasis = 'transaction',
     this.search,
     this.sortBy = 'date',
     this.sortOrder = 'desc',
@@ -37,6 +40,7 @@ class TransactionFilters {
     bool? isIgnored,
     DateTime? dateFrom,
     DateTime? dateTo,
+    String? dateBasis,
     String? search,
     String? sortBy,
     String? sortOrder,
@@ -52,6 +56,7 @@ class TransactionFilters {
       isIgnored: clearIgnored ? null : (isIgnored ?? this.isIgnored),
       dateFrom: clearDate ? null : (dateFrom ?? this.dateFrom),
       dateTo: clearDate ? null : (dateTo ?? this.dateTo),
+      dateBasis: clearDate ? 'transaction' : (dateBasis ?? this.dateBasis),
       search: clearSearch ? null : (search ?? this.search),
       sortBy: sortBy ?? this.sortBy,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -66,6 +71,7 @@ class TransactionFilters {
       if (isIgnored != null) 'isIgnored': isIgnored.toString(),
       if (dateFrom != null) 'dateFrom': dateFrom!.toIso8601String(),
       if (dateTo != null) 'dateTo': dateTo!.toIso8601String(),
+      if (dateBasis == 'budget') 'dateBasis': 'budget',
       if (search != null && search!.isNotEmpty) 'search': search,
       'sortBy': sortBy,
       'sortOrder': sortOrder,
@@ -190,6 +196,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
     required String merchant,
     required int amount,
     required DateTime date,
+    DateTime? budgetDate,
     String? categoryId,
     String? notes,
   }) async {
@@ -200,6 +207,7 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
           'merchant': merchant,
           'amount': amount,
           'transactionDate': date.toIso8601String(),
+          if (budgetDate != null) 'budgetDate': budgetDate.toIso8601String(),
           if (categoryId != null) 'categoryId': categoryId,
           if (notes != null && notes.isNotEmpty) 'notes': notes,
         },
@@ -247,8 +255,10 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
     }
   }
 
-  /// Updates a transaction in-place (for ignore toggle / category change / amount edit)
-  Future<void> updateTransaction(
+  /// Updates a transaction (ignore toggle / category change / amount edit / date edit / budget period edit).
+  ///
+  /// Returns null on success, or an error message on failure.
+  Future<String?> updateTransaction(
     String id, {
     String? categoryId,
     String? categoryName,
@@ -256,6 +266,9 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
     bool clearCategory = false,
     bool? isIgnored,
     int? amount,
+    DateTime? transactionDate,
+    DateTime? budgetDate,
+    bool clearBudgetDate = false,
   }) async {
     try {
       final body = <String, dynamic>{};
@@ -267,11 +280,26 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
       }
       if (isIgnored != null) body['isIgnored'] = isIgnored;
       if (amount != null) body['amount'] = amount;
+      if (transactionDate != null) {
+        body['transactionDate'] = transactionDate.toIso8601String();
+      }
+      if (clearBudgetDate) {
+        body['budgetDate'] = null;
+      } else if (budgetDate != null) {
+        body['budgetDate'] = budgetDate.toIso8601String();
+      }
 
       await ApiClient.instance.patch(
         ApiEndpoints.transactionById(id),
         data: body,
       );
+
+      if (transactionDate != null || budgetDate != null || clearBudgetDate) {
+        // Reload list so sort order, sticky week headers, and date filters stay accurate.
+        await fetch();
+        _invalidateOtherProviders();
+        return null;
+      }
 
       // Update locally for immediate, correct UI feedback
       int totalAmountDiff = 0;
@@ -312,8 +340,11 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
         totalAmount: state.totalAmount + totalAmountDiff,
       );
       _invalidateOtherProviders();
+      return null;
     } catch (e) {
-      state = state.copyWith(error: extractApiError(e));
+      final err = extractApiError(e);
+      state = state.copyWith(error: err);
+      return err;
     }
   }
 
@@ -417,6 +448,9 @@ class TransactionNotifier extends StateNotifier<TransactionListState> {
       _ref!.invalidate(dailyChartProvider);
       _ref!.invalidate(spendingSummaryProvider);
       _ref!.invalidate(travelAnalyticsProvider);
+      _ref!.invalidate(calendarDailyProvider);
+      _ref!.invalidate(calendarMonthlyProvider);
+      _ref!.invalidate(calendarYearlyProvider);
     }
   }
 }

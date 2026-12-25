@@ -1,20 +1,20 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/core/utils/date_formatter.dart';
 import 'package:expense_tracker/features/budget/models/spending_summary_model.dart';
 import 'package:expense_tracker/features/dashboard/providers/spending_summary_provider.dart';
 import 'package:expense_tracker/features/dashboard/models/daily_chart_model.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_chart_provider.dart';
-import 'dart:math' as math;
+import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
+import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 
-/// Interactive spending summary chart featuring 3 view modes:
-/// 1. Daily — Filter by Year, Month, & Week (Mon–Sun daily breakdown)
-/// 2. Weekly — Filter by Year & Month (Week 1, 2, 3, 4 breakdown)
-/// 3. Monthly — Filter by Year (Jan–Dec breakdown)
+/// Interactive spending pace bar chart with Daily, Weekly, and Monthly views.
 class SpendingSummaryChart extends ConsumerStatefulWidget {
   const SpendingSummaryChart({super.key});
 
@@ -25,16 +25,13 @@ class SpendingSummaryChart extends ConsumerStatefulWidget {
 
 class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     with SingleTickerProviderStateMixin {
-  /// View mode: 'daily', 'weekly', 'monthly'
   String _mode = 'daily';
-
   late int _selectedYear;
   late int _selectedMonth;
-  int? _selectedWeek; // null = defaults to first/current week
+  int? _selectedWeek;
 
   late final AnimationController _fadeController;
   late final Animation<double> _fadeAnimation;
-  
   double _weekScrollOffset = 0.0;
 
   static const List<String> _monthShortNames = [
@@ -60,25 +57,21 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     final now = DateTime.now().toUtc().add(const Duration(hours: 7));
     _selectedYear = now.year;
     _selectedMonth = now.month;
-    // Auto-select today's week number (Mon–Sun, 1-based within the month)
     _selectedWeek = _currentWeekNumber(now);
 
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: AppTokens.motionNormal,
     );
     _fadeAnimation =
         CurvedAnimation(parent: _fadeController, curve: Curves.easeOut);
     _fadeController.forward();
   }
 
-  /// Computes the 1-based Mon–Sun week number within the month for [date],
-  /// using the same logic as the backend / filter sheet.
   static int _currentWeekNumber(DateTime date) {
     final firstDayOfMonth = DateTime(date.year, date.month, 1);
-    final firstDow = firstDayOfMonth.weekday; // 1=Mon
-    final daysToMonday = firstDow - 1;
-    final firstMonday = firstDayOfMonth.subtract(Duration(days: daysToMonday));
+    final firstMonday =
+        firstDayOfMonth.subtract(Duration(days: firstDayOfMonth.weekday - 1));
     final today = DateTime(date.year, date.month, date.day);
     return ((today.difference(firstMonday).inDays) ~/ 7) + 1;
   }
@@ -89,20 +82,26 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     super.dispose();
   }
 
+  void _replayFade() {
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _fadeController
+        ..reset()
+        ..forward();
+    }
+  }
+
   void _switchMode(String mode) {
     if (_mode == mode) return;
     HapticFeedback.selectionClick();
     setState(() => _mode = mode);
-    _fadeController
-      ..reset()
-      ..forward();
+    _replayFade();
   }
 
   void _changeMonth(int delta) {
     HapticFeedback.selectionClick();
     final now = DateTime.now().toUtc().add(const Duration(hours: 7));
     setState(() {
-      int newMonth = _selectedMonth + delta;
+      final newMonth = _selectedMonth + delta;
       if (newMonth < 1) {
         _selectedMonth = 12;
         _selectedYear--;
@@ -112,17 +111,13 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
       } else {
         _selectedMonth = newMonth;
       }
-      // Auto-select today's week when returning to current month, else reset
-      if (_selectedYear == now.year && _selectedMonth == now.month) {
-        _selectedWeek = _currentWeekNumber(now);
-      } else {
-        _selectedWeek = null;
-      }
+      _selectedWeek =
+          (_selectedYear == now.year && _selectedMonth == now.month)
+              ? _currentWeekNumber(now)
+              : null;
       _weekScrollOffset = 0.0;
     });
-    _fadeController
-      ..reset()
-      ..forward();
+    _replayFade();
   }
 
   void _changeYear(int delta) {
@@ -130,174 +125,135 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     final now = DateTime.now().toUtc().add(const Duration(hours: 7));
     setState(() {
       _selectedYear += delta;
-      // Auto-select today's week when landing on current year+month
-      if (_selectedYear == now.year && _selectedMonth == now.month) {
-        _selectedWeek = _currentWeekNumber(now);
-      } else {
-        _selectedWeek = null;
-      }
+      _selectedWeek =
+          (_selectedYear == now.year && _selectedMonth == now.month)
+              ? _currentWeekNumber(now)
+              : null;
       _weekScrollOffset = 0.0;
     });
-    _fadeController
-      ..reset()
-      ..forward();
+    _replayFade();
   }
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final body = _mode == 'daily'
+        ? _buildDailyChartContent()
+        : _buildSummaryChartContent();
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header row ──────────────────────────────────────────────────
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Spending Summary',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          Text(
+            'Spending Pace by Period',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: AppTokens.spaceMd),
+
+          // Full-width segmented mode switcher
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ModeTab(
+                    label: 'Daily',
+                    selected: _mode == 'daily',
+                    onTap: () => _switchMode('daily'),
+                  ),
+                ),
+                Expanded(
+                  child: _ModeTab(
+                    label: 'Weekly',
+                    selected: _mode == 'weekly',
+                    onTap: () => _switchMode('weekly'),
+                  ),
+                ),
+                Expanded(
+                  child: _ModeTab(
+                    label: 'Monthly',
+                    selected: _mode == 'monthly',
+                    onTap: () => _switchMode('monthly'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppTokens.spaceMd),
+
+          // Period navigator (44pt touch targets)
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                  tooltip: _mode == 'monthly' ? 'Previous year' : 'Previous month',
+                  onPressed: () => _mode == 'monthly'
+                      ? _changeYear(-1)
+                      : _changeMonth(-1),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    _mode == 'monthly'
+                        ? '$_selectedYear'
+                        : '${_monthShortNames[_selectedMonth - 1]} $_selectedYear',
+                    style: const TextStyle(
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                      fontFeatures: AppTokens.tabularFigures,
                     ),
-              ),
-              // Mode toggle (Daily | Weekly | Monthly)
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ModeTab(
-                      label: 'Daily',
-                      selected: _mode == 'daily',
-                      onTap: () => _switchMode('daily'),
-                    ),
-                    _ModeTab(
-                      label: 'Weekly',
-                      selected: _mode == 'weekly',
-                      onTap: () => _switchMode('weekly'),
-                    ),
-                    _ModeTab(
-                      label: 'Monthly',
-                      selected: _mode == 'monthly',
-                      onTap: () => _switchMode('monthly'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // ── Filter Controls ──────────────────────────────────────────────
-          if (_mode == 'daily' || _mode == 'weekly') ...[
-            Row(
-              children: [
-                // Month & Year navigator
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
                   ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        onPressed: () => _changeMonth(-1),
-                      ),
-                      Text(
-                        '${_monthShortNames[_selectedMonth - 1]} $_selectedYear',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.chevron_right_rounded, 
-                          size: 18,
-                          color: _canGoNextMonth ? AppColors.textPrimary : AppColors.textDisabled,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        onPressed: _canGoNextMonth ? () => _changeMonth(1) : null,
-                      ),
-                    ],
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: (_mode == 'monthly' ? _canGoNextYear : _canGoNextMonth)
+                        ? AppColors.textPrimary
+                        : AppColors.textDisabled,
                   ),
+                  tooltip: _mode == 'monthly' ? 'Next year' : 'Next month',
+                  onPressed: (_mode == 'monthly' ? _canGoNextYear : _canGoNextMonth)
+                      ? () => _mode == 'monthly'
+                          ? _changeYear(1)
+                          : _changeMonth(1)
+                      : null,
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-          ] else ...[
-            // Year navigator for Monthly mode
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        onPressed: () => _changeYear(-1),
-                      ),
-                      Text(
-                        '$_selectedYear',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.chevron_right_rounded, 
-                          size: 18,
-                          color: _canGoNextYear ? AppColors.textPrimary : AppColors.textDisabled,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        onPressed: _canGoNextYear ? () => _changeYear(1) : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-          ],
-
-          // ── Chart Content ────────────────────────────────────────────────
-          FadeTransition(
-            opacity: _fadeAnimation,
-            child: _mode == 'daily'
-                ? _buildDailyChartContent()
-                : _buildSummaryChartContent(),
           ),
+          const SizedBox(height: AppTokens.spaceMd),
+
+          reduceMotion
+              ? body
+              : FadeTransition(opacity: _fadeAnimation, child: body),
         ],
       ),
     );
   }
 
-  // ── Daily Mode (Filtered by Week) ─────────────────────────────────────────
   Widget _buildDailyChartContent() {
     final params = DailyChartParams(
       year: _selectedYear,
@@ -307,26 +263,17 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     final async = ref.watch(dailyChartProvider(params));
 
     return async.when(
-      loading: () => const SizedBox(
-        height: 220,
-        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      ),
-      error: (e, _) => SizedBox(
-        height: 220,
-        child: Center(
-          child: Text(
-            'Failed to load daily spending',
-            style: TextStyle(color: AppColors.error, fontSize: 12),
-          ),
-        ),
+      loading: () => const SkeletonBox(height: 220, borderRadius: AppTokens.radiusMd),
+      error: (e, _) => AppErrorWidget(
+        error: e,
+        label: 'Could not load daily spending bars.',
+        onRetry: () => ref.invalidate(dailyChartProvider(params)),
       ),
       data: (data) => _DailyChartWidget(
         data: data,
         selectedWeek: _selectedWeek,
         initialScrollOffset: _weekScrollOffset,
-        onScrollOffsetChanged: (offset) {
-          _weekScrollOffset = offset;
-        },
+        onScrollOffsetChanged: (offset) => _weekScrollOffset = offset,
         onWeekSelected: (week) {
           HapticFeedback.selectionClick();
           setState(() => _selectedWeek = week);
@@ -335,7 +282,6 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     );
   }
 
-  // ── Weekly / Monthly Modes ──────────────────────────────────────────────
   Widget _buildSummaryChartContent() {
     final params = SpendingSummaryParams(
       mode: _mode == 'weekly' ? 'week' : 'month',
@@ -345,25 +291,17 @@ class _SpendingSummaryChartState extends ConsumerState<SpendingSummaryChart>
     final async = ref.watch(spendingSummaryProvider(params));
 
     return async.when(
-      loading: () => const SizedBox(
-        height: 220,
-        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-      ),
-      error: (e, _) => SizedBox(
-        height: 220,
-        child: Center(
-          child: Text(
-            'Failed to load summary',
-            style: TextStyle(color: AppColors.error, fontSize: 12),
-          ),
-        ),
+      loading: () => const SkeletonBox(height: 200, borderRadius: AppTokens.radiusMd),
+      error: (e, _) => AppErrorWidget(
+        error: e,
+        label: 'Could not load spending summary.',
+        onRetry: () => ref.invalidate(spendingSummaryProvider(params)),
       ),
       data: (summary) => _SummaryBarChart(summary: summary),
     );
   }
 }
 
-// ── Daily Chart View (Filtered by Week) ─────────────────────────────────────
 class _DailyChartWidget extends StatefulWidget {
   final DailyChartModel data;
   final int? selectedWeek;
@@ -389,7 +327,8 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
   @override
   void initState() {
     super.initState();
-    _scrollController = ScrollController(initialScrollOffset: widget.initialScrollOffset);
+    _scrollController =
+        ScrollController(initialScrollOffset: widget.initialScrollOffset);
     _scrollController.addListener(() {
       widget.onScrollOffsetChanged(_scrollController.offset);
     });
@@ -402,7 +341,9 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
   }
 
   String _formatWeekLabel(DailyChartWeekInfo info) {
-    if (info.startDate.isEmpty || info.endDate.isEmpty) return 'Week ${info.week}';
+    if (info.startDate.isEmpty || info.endDate.isEmpty) {
+      return 'Week ${info.week}';
+    }
     final s = DateTime.tryParse(info.startDate);
     final e = DateTime.tryParse(info.endDate);
     if (s != null && e != null) {
@@ -411,42 +352,41 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
     return 'Week ${info.week}';
   }
 
+  static double _calculateNiceInterval(double maxVal) {
+    if (maxVal <= 0) return 1.0;
+    final targetInterval = maxVal / 4;
+    final magnitude =
+        math.pow(10, (math.log(targetInterval) / math.ln10).floor()).toDouble();
+    final fraction = targetInterval / magnitude;
+    final double niceFraction;
+    if (fraction <= 1.0) {
+      niceFraction = 1.0;
+    } else if (fraction <= 2.5) {
+      niceFraction = 2.5;
+    } else if (fraction <= 5.0) {
+      niceFraction = 5.0;
+    } else {
+      niceFraction = 10.0;
+    }
+    return niceFraction * magnitude;
+  }
+
   @override
   Widget build(BuildContext context) {
     final days = widget.data.days;
     final budget = widget.data.budget;
-
-    // Check if all days zero
     final totalReal = days.fold<int>(0, (sum, d) => sum + d.realSpent);
-
     final maxY = days.fold<double>(
       budget.toDouble() > 0 ? budget.toDouble() * 1.15 : 100.0,
-      (prev, e) => e.realSpent.toDouble() > prev ? e.realSpent.toDouble() * 1.15 : prev,
+      (prev, e) =>
+          e.realSpent.toDouble() > prev ? e.realSpent.toDouble() * 1.15 : prev,
     );
-
-    double calculateNiceInterval(double maxVal) {
-      if (maxVal <= 0) return 1.0;
-      final targetInterval = maxVal / 4;
-      final magnitude = math.pow(10, (math.log(targetInterval) / math.ln10).floor()).toDouble();
-      final fraction = targetInterval / magnitude;
-      
-      double niceFraction;
-      if (fraction <= 1.0) niceFraction = 1.0;
-      else if (fraction <= 2.5) niceFraction = 2.5;
-      else if (fraction <= 5.0) niceFraction = 5.0;
-      else niceFraction = 10.0;
-      
-      return niceFraction * magnitude;
-    }
-
-    final interval = calculateNiceInterval(maxY);
-
+    final interval = _calculateNiceInterval(maxY);
     final wibNow = DateTime.now().toUtc().add(const Duration(hours: 7));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── Week selector pills ──────────────────────────────────────────
         if (widget.data.availableWeeks.isNotEmpty) ...[
           SingleChildScrollView(
             controller: _scrollController,
@@ -457,80 +397,83 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                 bool isFuture = false;
                 if (w.startDate.isNotEmpty) {
                   final start = DateTime.tryParse(w.startDate);
-                  if (start != null) {
-                    isFuture = start.isAfter(wibNow);
-                  }
+                  if (start != null) isFuture = start.isAfter(wibNow);
                 }
-                
-                final isSelected = (widget.selectedWeek ?? widget.data.week) == w.week;
+                final isSelected =
+                    (widget.selectedWeek ?? widget.data.week) == w.week;
+
                 return Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppTokens.spaceSm),
                   child: ChoiceChip(
                     label: Text(
                       _formatWeekLabel(w),
                       style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isFuture 
-                            ? AppColors.textDisabled 
-                            : (isSelected ? Colors.white : AppColors.textSecondary),
+                        fontSize: 12,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isFuture
+                            ? AppColors.textDisabled
+                            : (isSelected
+                                ? AppColors.onPrimary
+                                : AppColors.textSecondary),
                       ),
                     ),
                     selected: isSelected && !isFuture,
+                    showCheckmark: false,
                     selectedColor: AppColors.primary,
-                    backgroundColor: isFuture 
-                        ? AppColors.surfaceVariant.withValues(alpha: 0.5) 
-                        : AppColors.surfaceVariant,
+                    backgroundColor: AppColors.surfaceVariant,
                     side: BorderSide(
                       color: isFuture
-                          ? AppColors.border.withValues(alpha: 0.2)
+                          ? AppColors.border.withValues(alpha: 0.4)
                           : (isSelected
                               ? AppColors.primary
-                              : AppColors.border.withValues(alpha: 0.5)),
+                              : AppColors.border),
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    onSelected: isFuture ? null : (_) => widget.onWeekSelected(w.week),
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected:
+                        isFuture ? null : (_) => widget.onWeekSelected(w.week),
                   ),
                 );
               }).toList(),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppTokens.spaceMd),
         ],
 
-        // ── Week Date Subtitle & Spending Total ──────────────────────────
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Week ${widget.data.week} Spending',
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
+              'Week ${widget.data.week} total',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
             ),
             Text(
               CurrencyFormatter.format(totalReal),
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryLight,
+                    fontFeatures: AppTokens.tabularFigures,
+                  ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppTokens.spaceMd),
 
-        // ── Daily Bar Chart (Mon - Sun) ──────────────────────────────────
         if (days.isEmpty)
           const SizedBox(
             height: 160,
-            child: Center(child: Text('No daily data for this week')),
+            child: Center(
+              child: Text(
+                'No spending recorded for this week.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+            ),
           )
         else
           SizedBox(
-            height: 180,
+            height: 184,
             child: BarChart(
               BarChartData(
                 alignment: BarChartAlignment.spaceAround,
@@ -540,8 +483,8 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                   drawVerticalLine: false,
                   horizontalInterval: interval,
                   getDrawingHorizontalLine: (_) => const FlLine(
-                    color: AppColors.border,
-                    strokeWidth: 0.5,
+                    color: AppColors.divider,
+                    strokeWidth: 1,
                   ),
                 ),
                 borderData: FlBorderData(show: false),
@@ -549,13 +492,14 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 48,
+                      reservedSize: 52,
                       interval: interval,
                       getTitlesWidget: (val, _) => Text(
                         CurrencyFormatter.compact(val.toInt()),
                         style: const TextStyle(
-                          fontSize: 9,
-                          color: AppColors.textDisabled,
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                     ),
@@ -563,18 +507,21 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 24,
+                      reservedSize: 26,
                       getTitlesWidget: (val, _) {
                         final idx = val.toInt();
-                        if (idx < 0 || idx >= days.length) return const SizedBox.shrink();
+                        if (idx < 0 || idx >= days.length) {
+                          return const SizedBox.shrink();
+                        }
                         final d = DateTime.tryParse(days[idx].date);
-                        final label = d != null ? DateFormatter.dayName(d) : 'Day';
+                        final label =
+                            d != null ? DateFormatter.dayName(d) : 'Day';
                         return Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             label,
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: AppColors.textSecondary,
                             ),
@@ -583,22 +530,26 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                       },
                     ),
                   ),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
                 ),
                 barGroups: days.asMap().entries.map((entry) {
                   final idx = entry.key;
                   final day = entry.value;
-                  final color = AppColors.primary;
-
                   return BarChartGroupData(
                     x: idx,
                     barRods: [
                       BarChartRodData(
                         toY: day.realSpent.toDouble(),
-                        color: color,
+                        color: AppColors.primaryLight,
                         width: 22,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(6),
+                        ),
                         backDrawRodData: BackgroundBarChartRodData(
                           show: true,
                           toY: maxY,
@@ -614,13 +565,15 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
                       final day = days[groupIndex];
                       final dt = DateTime.tryParse(day.date);
-                      final dayStr = dt != null ? DateFormatter.short(dt) : day.date;
+                      final dayStr =
+                          dt != null ? DateFormatter.short(dt) : day.date;
                       return BarTooltipItem(
                         '$dayStr\n${CurrencyFormatter.format(day.realSpent)}',
                         const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
+                          color: AppColors.textPrimary,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
+                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       );
                     },
@@ -634,27 +587,44 @@ class _DailyChartWidgetState extends State<_DailyChartWidget> {
   }
 }
 
-// ── Summary Bar Chart (Weekly / Monthly) ───────────────────────────────────
 class _SummaryBarChart extends StatelessWidget {
   final SpendingSummaryModel summary;
 
   const _SummaryBarChart({required this.summary});
+
+  static double _calculateNiceInterval(double maxVal) {
+    if (maxVal <= 0) return 1.0;
+    final targetInterval = maxVal / 4;
+    final magnitude =
+        math.pow(10, (math.log(targetInterval) / math.ln10).floor()).toDouble();
+    final fraction = targetInterval / magnitude;
+    final double niceFraction;
+    if (fraction <= 1.0) {
+      niceFraction = 1.0;
+    } else if (fraction <= 2.5) {
+      niceFraction = 2.5;
+    } else if (fraction <= 5.0) {
+      niceFraction = 5.0;
+    } else {
+      niceFraction = 10.0;
+    }
+    return niceFraction * magnitude;
+  }
 
   @override
   Widget build(BuildContext context) {
     final entries = summary.entries;
     final isWeekly = summary.mode == 'week';
     final budget = summary.budget;
-
     final wibNow = DateTime.now().toUtc().add(const Duration(hours: 7));
-    
-    // Filter out future entries
+
     final validEntries = entries.where((e) {
       if (!isWeekly || e.startDate == null || e.startDate!.isEmpty) {
-        // For monthly mode, we could filter future months, but usually year is blocked.
         if (!isWeekly) {
           if (summary.year > wibNow.year) return false;
-          if (summary.year == wibNow.year && e.index > wibNow.month) return false;
+          if (summary.year == wibNow.year && e.index > wibNow.month) {
+            return false;
+          }
         }
         return true;
       }
@@ -664,21 +634,22 @@ class _SummaryBarChart extends StatelessWidget {
     }).toList();
 
     final hasData = validEntries.any((e) => e.realSpent > 0);
-
     if (!hasData) {
       return SizedBox(
-        height: 180,
+        height: 170,
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.bar_chart_rounded, size: 36, color: AppColors.textDisabled),
+              const Icon(
+                Icons.bar_chart_rounded,
+                size: 36,
+                color: AppColors.textMuted,
+              ),
               const SizedBox(height: 8),
               Text(
-                'No spending recorded for this period',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+                'No spending recorded for this period.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
@@ -688,30 +659,16 @@ class _SummaryBarChart extends StatelessWidget {
 
     final maxY = validEntries.fold<double>(
       budget.toDouble() > 0 ? budget.toDouble() * 1.15 : 100.0,
-      (prev, e) => e.realSpent.toDouble() > prev ? e.realSpent.toDouble() * 1.15 : prev,
+      (prev, e) =>
+          e.realSpent.toDouble() > prev ? e.realSpent.toDouble() * 1.15 : prev,
     );
+    final interval = _calculateNiceInterval(maxY);
 
-    double calculateNiceInterval(double maxVal) {
-      if (maxVal <= 0) return 1.0;
-      final targetInterval = maxVal / 4;
-      final magnitude = math.pow(10, (math.log(targetInterval) / math.ln10).floor()).toDouble();
-      final fraction = targetInterval / magnitude;
-      
-      double niceFraction;
-      if (fraction <= 1.0) niceFraction = 1.0;
-      else if (fraction <= 2.5) niceFraction = 2.5;
-      else if (fraction <= 5.0) niceFraction = 5.0;
-      else niceFraction = 10.0;
-      
-      return niceFraction * magnitude;
-    }
-
-    final interval = calculateNiceInterval(maxY);
-
-    final barGroups = validEntries.map((e) {
-      final isOver = e.realSpent > budget;
-      final color = isOver ? AppColors.error : AppColors.primary;
-      final idx = validEntries.indexOf(e);
+    final barGroups = validEntries.asMap().entries.map((mapEntry) {
+      final idx = mapEntry.key;
+      final e = mapEntry.value;
+      final isOver = budget > 0 && e.realSpent > budget;
+      final color = isOver ? AppColors.error : AppColors.primaryLight;
 
       return BarChartGroupData(
         x: idx,
@@ -719,7 +676,7 @@ class _SummaryBarChart extends StatelessWidget {
           BarChartRodData(
             toY: e.realSpent.toDouble(),
             color: color,
-            width: isWeekly ? 32 : 18,
+            width: isWeekly ? 30 : 18,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
             backDrawRodData: BackgroundBarChartRodData(
               show: true,
@@ -731,97 +688,169 @@ class _SummaryBarChart extends StatelessWidget {
       );
     }).toList();
 
-    return SizedBox(
-      height: 180,
-      child: BarChart(
-        BarChartData(
-          alignment: BarChartAlignment.spaceAround,
-          maxY: maxY,
-          barTouchData: BarTouchData(
-            touchTooltipData: BarTouchTooltipData(
-              getTooltipColor: (_) => AppColors.surfaceHighlight,
-              getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                if (groupIndex < 0 || groupIndex >= validEntries.length) return null;
-                final entry = validEntries[groupIndex];
-                final isOver = entry.realSpent > budget;
-                final label = isWeekly
-                    ? 'Week ${entry.index}'
-                    : _monthName(entry.index);
-
-                return BarTooltipItem(
-                  '$label\n${CurrencyFormatter.compact(entry.realSpent)}',
-                  TextStyle(
-                    color: isOver ? AppColors.error : AppColors.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                );
-              },
-            ),
-          ),
-          titlesData: FlTitlesData(
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 48,
-                interval: interval,
-                getTitlesWidget: (val, _) => Text(
-                  CurrencyFormatter.compact(val.toInt()),
-                  style: const TextStyle(
-                    fontSize: 9,
-                    color: AppColors.textDisabled,
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (budget > 0) ...[
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 24,
-                getTitlesWidget: (val, _) {
-                  final idx = val.toInt();
-                  if (idx < 0 || idx >= validEntries.length) {
-                    return const SizedBox.shrink();
-                  }
-                  final label = isWeekly
-                      ? 'W${validEntries[idx].index}'
-                      : _monthAbbr(validEntries[idx].index);
-                  return Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      color: AppColors.textDisabled,
-                    ),
-                  );
-                },
+              const SizedBox(width: 6),
+              const Text(
+                'Within budget',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
-            ),
-            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              const SizedBox(width: 14),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: AppColors.error,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Over ${CurrencyFormatter.compact(budget)}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+              ),
+            ],
           ),
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: interval,
-            getDrawingHorizontalLine: (_) => const FlLine(
-              color: AppColors.border,
-              strokeWidth: 0.5,
+          const SizedBox(height: AppTokens.spaceMd),
+        ],
+        SizedBox(
+          height: 184,
+          child: BarChart(
+            BarChartData(
+              alignment: BarChartAlignment.spaceAround,
+              maxY: maxY,
+              extraLinesData: budget > 0
+                  ? ExtraLinesData(
+                      horizontalLines: [
+                        HorizontalLine(
+                          y: budget.toDouble(),
+                          color: AppColors.error.withValues(alpha: 0.7),
+                          strokeWidth: 1.3,
+                          dashArray: [5, 4],
+                        ),
+                      ],
+                    )
+                  : const ExtraLinesData(),
+              barTouchData: BarTouchData(
+                touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => AppColors.surfaceHighlight,
+                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                    if (groupIndex < 0 || groupIndex >= validEntries.length) {
+                      return null;
+                    }
+                    final entry = validEntries[groupIndex];
+                    final isOver = budget > 0 && entry.realSpent > budget;
+                    final label = isWeekly
+                        ? 'Week ${entry.index}'
+                        : _monthName(entry.index);
+                    return BarTooltipItem(
+                      '$label\n${CurrencyFormatter.compact(entry.realSpent)}',
+                      TextStyle(
+                        color: isOver
+                            ? AppColors.error
+                            : AppColors.primaryLight,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              titlesData: FlTitlesData(
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 52,
+                    interval: interval,
+                    getTitlesWidget: (val, _) => Text(
+                      CurrencyFormatter.compact(val.toInt()),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 26,
+                    getTitlesWidget: (val, _) {
+                      final idx = val.toInt();
+                      if (idx < 0 || idx >= validEntries.length) {
+                        return const SizedBox.shrink();
+                      }
+                      final label = isWeekly
+                          ? 'W${validEntries[idx].index}'
+                          : _monthAbbr(validEntries[idx].index);
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+              ),
+              gridData: FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                horizontalInterval: interval,
+                getDrawingHorizontalLine: (_) => const FlLine(
+                  color: AppColors.divider,
+                  strokeWidth: 1,
+                ),
+              ),
+              borderData: FlBorderData(show: false),
+              barGroups: barGroups,
             ),
           ),
-          borderData: FlBorderData(show: false),
-          barGroups: barGroups,
         ),
-      ),
+      ],
     );
   }
 
   static String _monthName(int m) {
-    const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const names = [
+      '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
     return m >= 1 && m <= 12 ? names[m] : '';
   }
 
   static String _monthAbbr(int m) {
-    const abbrs = ['', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    const abbrs = [
+      '', 'J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'
+    ];
     return m >= 1 && m <= 12 ? abbrs[m] : '';
   }
 }
@@ -839,21 +868,28 @@ class _ModeTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textSecondary,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label pace view',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        child: AnimatedContainer(
+          duration: AppTokens.durationOf(context, AppTokens.motionFast),
+          constraints: const BoxConstraints(minHeight: 38),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: selected ? AppColors.onPrimary : AppColors.textSecondary,
+            ),
           ),
         ),
       ),

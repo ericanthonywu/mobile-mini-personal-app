@@ -51,10 +51,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return AiAdvisorChatScreen(initialQuestion: initialQuestion);
         },
       ),
-      GoRoute(
-        path: '/travel',
-        builder: (_, __) => const TravelInsightsScreen(),
-      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainShell(navigationShell: navigationShell),
@@ -88,6 +84,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/breakdown',
                 builder: (_, __) => const BreakdownScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/travel',
+                builder: (_, __) => const TravelInsightsScreen(),
               ),
             ],
           ),

@@ -1,30 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 
-/// A reusable, premium App Logo widget for Expense Tracker.
-///
-/// Features customizable size, ambient glowing aura, rounded border glassmorphism,
-/// and asset image loading with an elegant CustomPainter fallback.
+/// Clean App Logo widget following DESIGN.md (ENERGY 1 / Obsidian & Emerald).
+/// Uses solid surface framing and crisp typography without ambient neon glows
+/// or rainbow/purple gradient text shaders.
 class AppLogo extends StatelessWidget {
-  /// The size (width & height) of the logo mark icon.
   final double size;
-
-  /// Whether to show the ambient glowing shadow effect behind the logo.
   final bool showGlow;
-
-  /// Optional app title text shown below or beside the logo icon.
   final bool showTitle;
-
-  /// Optional subtitle text shown under the title.
   final String? subtitle;
-
-  /// Optional Hero tag for seamless screen transition animations.
   final String? heroTag;
 
   const AppLogo({
     super.key,
     this.size = 80,
-    this.showGlow = true,
+    this.showGlow = false,
     this.showTitle = false,
     this.subtitle,
     this.heroTag,
@@ -37,32 +28,11 @@ class AppLogo extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular((size * 0.24).clamp(12.0, 22.0)),
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.35),
-          width: 1.5,
+          color: AppColors.borderStrong,
+          width: 1.2,
         ),
-        boxShadow: showGlow
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.4),
-                  blurRadius: size * 0.4,
-                  spreadRadius: size * 0.05,
-                  offset: const Offset(0, 4),
-                ),
-                BoxShadow(
-                  color: const Color(0xFF74B9FF).withValues(alpha: 0.25),
-                  blurRadius: size * 0.6,
-                  spreadRadius: size * 0.1,
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Image.asset(
@@ -70,6 +40,7 @@ class AppLogo extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
+        semanticLabel: "Eric's Expense Tracker logo",
         errorBuilder: (context, error, stackTrace) => _buildFallbackIcon(size),
       ),
     );
@@ -86,36 +57,25 @@ class AppLogo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         logoIcon,
-        SizedBox(height: size * 0.2),
-        ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [
-              Color(0xFFEAEAEA),
-              Color(0xFFA29BFE),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ).createShader(bounds),
-          child: Text(
-            "Eric's Expense Tracker",
-            style: TextStyle(
-              fontFamily: 'PlusJakartaSans',
-              fontSize: (size * 0.22).clamp(16.0, 24.0),
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: -0.3,
-            ),
+        const SizedBox(height: AppTokens.spaceLg),
+        Text(
+          "Eric's Expense Tracker",
+          style: TextStyle(
+            fontFamily: 'PlusJakartaSans',
+            fontSize: (size * 0.24).clamp(18.0, 22.0),
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+            letterSpacing: -0.4,
           ),
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppTokens.spaceXs),
           Text(
             subtitle!,
             style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              letterSpacing: 0.2,
             ),
           ),
         ],
@@ -123,15 +83,14 @@ class AppLogo extends StatelessWidget {
     );
   }
 
-  /// Elegant vector CustomPainter fallback if the image file fails to load.
   Widget _buildFallbackIcon(double size) {
     return Container(
-      color: const Color(0xFF1E1E2E),
+      color: AppColors.surfaceVariant,
       child: Center(
         child: Icon(
           Icons.account_balance_wallet_rounded,
-          size: size * 0.5,
-          color: AppColors.primary,
+          size: size * 0.48,
+          color: AppColors.primaryLight,
         ),
       ),
     );

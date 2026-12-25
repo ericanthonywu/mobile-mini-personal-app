@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/core/utils/date_formatter.dart';
 import 'package:expense_tracker/features/dashboard/models/daily_summary_model.dart';
 import 'package:expense_tracker/features/dashboard/providers/daily_summary_provider.dart';
+import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
+import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 
-/// Premium card showing today's (WIB) total spending and the top 5 most
-/// expensive transactions, with staggered animation on load.
+/// Card showing today's (WIB) total spending and top transactions.
+/// Handles loading (shimmer), error (retry), and empty states explicitly.
 class DailySpendingCard extends ConsumerWidget {
   const DailySpendingCard({super.key});
 
@@ -15,44 +18,52 @@ class DailySpendingCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(dailySummaryProvider);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+    return async.when(
+      loading: () => _buildSkeleton(),
+      error: (err, _) => AppErrorWidget(
+        error: err,
+        label: "Could not load today's spending.",
+        onRetry: () => ref.invalidate(dailySummaryProvider),
       ),
-      child: async.when(
-        loading: () => _buildSkeleton(),
-        error: (_, __) => const SizedBox.shrink(), // silently skip if fails
-        data: (summary) => _buildContent(context, summary),
+      data: (summary) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: _buildContent(context, summary),
       ),
     );
   }
 
   Widget _buildSkeleton() {
-    return Padding(
-      padding: const EdgeInsets.all(20),
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(height: 14, width: 120, decoration: BoxDecoration(
-            color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(4))),
-          const SizedBox(height: 12),
-          Container(height: 28, width: 180, decoration: BoxDecoration(
-            color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(4))),
+          const SkeletonBox(height: 14, width: 130, borderRadius: 6),
+          const SizedBox(height: 10),
+          const SkeletonBox(height: 28, width: 170, borderRadius: 6),
           const SizedBox(height: 16),
-          ...List.generate(3, (_) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Container(height: 44, decoration: BoxDecoration(
-              color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(8))),
-          )),
+          ...List.generate(
+            2,
+            (_) => const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: SkeletonBox(height: 40, borderRadius: AppTokens.radiusSm),
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildContent(BuildContext context, DailySummaryModel summary) {
-    // Parse today's date label
     final dateParts = summary.date.split('-');
     String dateLabel = 'Today';
     if (dateParts.length == 3) {
@@ -61,11 +72,10 @@ class DailySpendingCard extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ────────────────────────────────────────────────────────
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,79 +90,52 @@ class DailySpendingCard extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     dateLabel,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
-              // Total amount chip
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: summary.realSpent > 0
-                      ? AppColors.primary.withValues(alpha: 0.15)
-                      : AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: summary.realSpent > 0
-                        ? AppColors.primary.withValues(alpha: 0.35)
-                        : AppColors.border,
-                  ),
-                ),
-                child: Text(
-                  CurrencyFormatter.compact(summary.realSpent),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: summary.realSpent > 0
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                  ),
-                ),
+              Text(
+                CurrencyFormatter.format(summary.realSpent),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontFeatures: AppTokens.tabularFigures,
+                      color: summary.realSpent > 0
+                          ? AppColors.primaryLight
+                          : AppColors.textSecondary,
+                    ),
               ),
             ],
           ),
-
-          // ── Empty state ───────────────────────────────────────────────────
           if (summary.topTransactions.isEmpty) ...[
-            const SizedBox(height: 24),
-            Center(
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 36,
-                    color: AppColors.success,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'No spending today',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-          ] else ...[
-            // ── Divider + section label ───────────────────────────────────
-            const SizedBox(height: 16),
+            const SizedBox(height: AppTokens.spaceLg),
+            const Divider(color: AppColors.divider, height: 1),
+            const SizedBox(height: AppTokens.spaceMd),
             Row(
               children: [
-                const Icon(Icons.bar_chart_rounded, size: 12, color: AppColors.textDisabled),
-                const SizedBox(width: 4),
-                Text(
-                  'Top ${summary.topTransactions.length} transactions',
-                  style: const TextStyle(fontSize: 10, color: AppColors.textDisabled),
+                const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: AppColors.success,
+                ),
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: Text(
+                    'No spending recorded today. Tap to browse recent transactions.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ],
             ),
+          ] else ...[
+            const SizedBox(height: AppTokens.spaceMd),
+            const Divider(color: AppColors.divider, height: 1),
+            const SizedBox(height: AppTokens.spaceMd),
+            Text(
+              'Top ${summary.topTransactions.length} today',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.textMuted,
+                  ),
+            ),
             const SizedBox(height: 10),
-
-            // ── Transaction list ──────────────────────────────────────────
             ...summary.topTransactions.asMap().entries.map((entry) {
               return _TopTransactionTile(
                 rank: entry.key + 1,
@@ -180,42 +163,30 @@ class _TopTransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final catColor = tx.categoryColorValue ?? AppColors.textDisabled;
+    final catColor = tx.categoryColorValue ?? AppColors.textMuted;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 8),
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
       child: Row(
         children: [
-          // Rank badge
-          Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: _rankColor(rank).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Text(
-                '$rank',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: _rankColor(rank),
-                ),
+          SizedBox(
+            width: 20,
+            child: Text(
+              '$rank.',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textMuted,
+                fontFeatures: AppTokens.tabularFigures,
               ),
             ),
           ),
-          const SizedBox(width: 10),
-
-          // Category dot
           Container(
             width: 8,
             height: 8,
             decoration: BoxDecoration(color: catColor, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 8),
-
-          // Merchant + time
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,38 +201,22 @@ class _TopTransactionTile extends StatelessWidget {
                 ),
                 Text(
                   DateFormatter.relativeWithTime(tx.transactionDate),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall,
                 ),
               ],
             ),
           ),
-
-          // Amount
+          const SizedBox(width: AppTokens.spaceSm),
           Text(
             CurrencyFormatter.format(tx.amount),
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
+                  fontFeatures: AppTokens.tabularFigures,
                 ),
           ),
         ],
       ),
     );
-  }
-
-  Color _rankColor(int rank) {
-    switch (rank) {
-      case 1:
-        return const Color(0xFFFFD700); // gold
-      case 2:
-        return const Color(0xFFC0C0C0); // silver
-      case 3:
-        return const Color(0xFFCD7F32); // bronze
-      default:
-        return AppColors.textDisabled;
-    }
   }
 }

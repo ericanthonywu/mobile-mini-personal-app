@@ -3,18 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expense_tracker/core/network/api_client.dart';
 import 'package:expense_tracker/core/network/api_endpoints.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/features/dashboard/models/alert_model.dart';
 import 'package:expense_tracker/features/dashboard/providers/alert_provider.dart';
+import 'package:expense_tracker/shared/widgets/app_snackbar.dart';
 
-/// Animated amber warning banner shown on the dashboard when there are
-/// unresolved email parse-failure alerts.
-///
-/// Displays:
-///   • Alert count + icon in the header
-///   • Latest alert message (truncated to 2 lines)
-///   • "Mark All Resolved" button to resolve all alerts at once
-///
-/// Slides in smoothly on first appearance, matching the [AppErrorWidget] pattern.
+/// Warning banner shown on the dashboard when there are unresolved email
+/// parse-failure alerts.
 class AlertBanner extends ConsumerStatefulWidget {
   final List<AlertModel> alerts;
 
@@ -28,7 +23,6 @@ class _AlertBannerState extends ConsumerState<AlertBanner>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeAnim;
-  late final Animation<Offset> _slideAnim;
   bool _resolving = false;
 
   @override
@@ -36,13 +30,9 @@ class _AlertBannerState extends ConsumerState<AlertBanner>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: AppTokens.motionNormal,
     );
     _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, -0.15),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     _controller.forward();
   }
 
@@ -59,13 +49,11 @@ class _AlertBannerState extends ConsumerState<AlertBanner>
       await ApiClient.instance.post(ApiEndpoints.alertsResolveAll);
       ref.invalidate(alertsProvider);
     } catch (_) {
-      // If resolve-all fails, show a snackbar and let user retry
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to resolve alerts. Try again.'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.show(
+          context,
+          'Could not resolve alerts. Try again.',
+          tone: AppSnackBarTone.error,
         );
       }
     } finally {
@@ -86,117 +74,115 @@ class _AlertBannerState extends ConsumerState<AlertBanner>
             ? '$count email(s) failed to parse'
             : '$count alert(s) need attention');
 
-    return FadeTransition(
-      opacity: _fadeAnim,
-      child: SlideTransition(
-        position: _slideAnim,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          decoration: BoxDecoration(
-            color: AppColors.warning.withOpacity(0.07),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.warning.withOpacity(0.30)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header row ──────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 0),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.warning_amber_rounded,
-                      color: AppColors.warning,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        bannerTitle,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: AppColors.warning,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                    ),
-                    // Badge showing count
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        count.toString(),
-                        style: const TextStyle(
+    final card = Container(
+      margin: const EdgeInsets.only(bottom: AppTokens.spaceXs),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: AppColors.warning,
+                  size: 20,
+                ),
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: Text(
+                    bannerTitle,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           color: AppColors.warning,
-                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
-                      ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  ),
+                  child: Text(
+                    count.toString(),
+                    style: const TextStyle(
+                      color: AppColors.warning,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppTokens.tabularFigures,
                     ),
-                  ],
+                  ),
                 ),
-              ),
-
-              // ── Latest alert message ─────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  latestMessage,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                        height: 1.45,
-                      ),
-                ),
-              ),
-
-              // ── Action row ───────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _resolving ? null : _resolveAll,
-                      icon: _resolving
-                          ? const SizedBox(
-                              width: 13,
-                              height: 13,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 1.8,
-                                color: AppColors.warning,
-                              ),
-                            )
-                          : const Icon(Icons.check_circle_outline_rounded,
-                              size: 15),
-                      label: const Text('Mark All Resolved'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.warning,
-                        textStyle: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(
-                              color: AppColors.warning.withOpacity(0.4)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          if (latestMessage.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                latestMessage,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.45,
+                    ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _resolving ? null : _resolveAll,
+                  icon: _resolving
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.warning,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 16,
+                        ),
+                  label: const Text('Mark All Resolved'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.warning,
+                    minimumSize: const Size(0, AppTokens.minTapTarget),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    side: BorderSide(
+                      color: AppColors.warning.withValues(alpha: 0.55),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
+
+    if (MediaQuery.disableAnimationsOf(context)) return card;
+    return FadeTransition(opacity: _fadeAnim, child: card);
   }
 }

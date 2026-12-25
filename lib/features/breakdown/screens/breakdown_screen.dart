@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/breakdown/models/breakdown_model.dart';
 import 'package:expense_tracker/features/breakdown/models/ai_summary_model.dart';
 import 'package:expense_tracker/features/breakdown/providers/breakdown_provider.dart';
 import 'package:expense_tracker/features/transactions/providers/transaction_provider.dart';
+import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
+import 'package:expense_tracker/shared/widgets/app_snackbar.dart';
 
 class BreakdownScreen extends ConsumerStatefulWidget {
   const BreakdownScreen({super.key});
@@ -53,7 +56,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ),
             ),
             Text(
-              'Category Analytics & AI Summary',
+              'Category Distribution & Insights',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -64,23 +67,26 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Auto-categorize with AI',
+            tooltip: 'Auto-categorize uncategorized transactions',
             icon: aiCatState.isCategorizing
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.aiPurple,
+                      color: AppColors.primaryLight,
                     ),
                   )
-                : const Icon(Icons.auto_awesome_rounded, color: AppColors.aiPurple),
+                : const Icon(
+                    Icons.category_rounded,
+                    color: AppColors.primaryLight,
+                  ),
             onPressed: aiCatState.isCategorizing
                 ? null
                 : () => _handleAiCategorizeAll(context),
           ),
           IconButton(
-            tooltip: 'Refresh Data',
+            tooltip: 'Refresh breakdown',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () {
               HapticFeedback.lightImpact();
@@ -88,11 +94,11 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ref.invalidate(aiSummaryProvider(selectedPeriod));
             },
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: AppColors.primaryLight,
         backgroundColor: AppColors.surface,
         onRefresh: () async {
           ref.invalidate(categoryBreakdownProvider(selectedPeriod));
@@ -103,41 +109,51 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             parent: BouncingScrollPhysics(),
           ),
           slivers: [
-            // Period Selector Pills
             SliverToBoxAdapter(
               child: _buildPeriodSelector(selectedPeriod),
             ),
-
-            // AI Status Notification Bar (if active action)
-            if (aiCatState.successMessage != null || aiCatState.errorMessage != null)
+            if (aiCatState.successMessage != null ||
+                aiCatState.errorMessage != null)
               SliverToBoxAdapter(
                 child: _buildActionFeedbackBanner(aiCatState),
               ),
-
-            // AI Summary Section
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: _buildAiSummaryCard(aiSummaryAsync, selectedPeriod),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: _buildSummaryCard(aiSummaryAsync, selectedPeriod),
               ),
             ),
-
-            // Breakdown Content (Chart & List)
             breakdownAsync.when(
               loading: () => const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: AppSkeleton(height: 350, borderRadius: 20),
+                  child: AppSkeleton(
+                    height: 340,
+                    borderRadius: AppTokens.radiusLg,
+                  ),
                 ),
               ),
               error: (err, _) => SliverToBoxAdapter(
-                child: _buildErrorCard(err.toString(), selectedPeriod),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: AppErrorWidget(
+                    error: err,
+                    label: 'Could not load category breakdown.',
+                    onRetry: () => ref.invalidate(
+                      categoryBreakdownProvider(selectedPeriod),
+                    ),
+                  ),
+                ),
               ),
               data: (data) => _buildBreakdownContent(data),
             ),
-
-            const SliverToBoxAdapter(
-              child: SizedBox(height: 48),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 32 + MediaQuery.of(context).padding.bottom,
+              ),
             ),
           ],
         ),
@@ -145,53 +161,57 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Period Selector Pill Bar
-  // ---------------------------------------------------------------------------
   Widget _buildPeriodSelector(String currentPeriod) {
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    return SizedBox(
+      height: 56,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         itemCount: _periods.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, __) => const SizedBox(width: AppTokens.spaceSm),
         itemBuilder: (context, index) {
           final p = _periods[index];
           final isSelected = p.key == currentPeriod;
-          return Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                ref.read(selectedBreakdownPeriodProvider.notifier).state = p.key;
-              },
-              borderRadius: BorderRadius.circular(24),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primary
-                      : AppColors.pillBackground,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.primaryLight
-                        : AppColors.border,
-                    width: 1,
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: '${p.label} breakdown period',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(selectedBreakdownPeriodProvider.notifier).state =
+                      p.key;
+                },
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                child: AnimatedContainer(
+                  duration: AppTokens.durationOf(context, AppTokens.motionFast),
+                  constraints: const BoxConstraints(
+                    minHeight: AppTokens.minTapTarget,
                   ),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  p.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
                     color: isSelected
-                        ? Colors.white
-                        : AppColors.textSecondary,
+                        ? AppColors.primary
+                        : AppColors.surfaceVariant,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    border: Border.all(
+                      color:
+                          isSelected ? AppColors.primary : AppColors.border,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    p.label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? AppColors.onPrimary
+                          : AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -202,41 +222,36 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Action Feedback Banner
-  // ---------------------------------------------------------------------------
   Widget _buildActionFeedbackBanner(AiCategorizationState state) {
     final isError = state.errorMessage != null;
     final message = isError ? state.errorMessage! : state.successMessage!;
+    final toneColor = isError ? AppColors.error : AppColors.success;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isError
-            ? AppColors.error.withValues(alpha: 0.15)
-            : AppColors.success.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isError ? AppColors.error : AppColors.success,
-          width: 0.8,
-        ),
+        color: toneColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(color: toneColor.withValues(alpha: 0.55)),
       ),
       child: Row(
         children: [
           Icon(
-            isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+            isError
+                ? Icons.error_outline_rounded
+                : Icons.check_circle_outline_rounded,
             size: 18,
-            color: isError ? AppColors.error : AppColors.success,
+            color: toneColor,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: isError ? AppColors.error : AppColors.success,
+                color: toneColor,
               ),
             ),
           ),
@@ -245,54 +260,56 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // AI Summary Card
-  // ---------------------------------------------------------------------------
-  Widget _buildAiSummaryCard(
-      AsyncValue<AiExpenseSummaryResponse> aiAsync, String selectedPeriod) {
+  Widget _buildSummaryCard(
+    AsyncValue<AiExpenseSummaryResponse> aiAsync,
+    String selectedPeriod,
+  ) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.aiPurple.withValues(alpha: 0.4),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.aiPurple.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       child: aiAsync.when(
         loading: () => const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.auto_awesome_rounded, color: AppColors.aiPurple, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Analyzing spending data with AI...',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                Icon(
+                  Icons.insights_rounded,
+                  color: AppColors.primaryLight,
+                  size: 18,
+                ),
+                SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: Text(
+                    'Summarizing spending for this period...',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                 ),
               ],
             ),
-            SizedBox(height: 12),
-            AppSkeleton(height: 50, borderRadius: 8),
+            SizedBox(height: AppTokens.spaceMd),
+            AppSkeleton(height: 54, borderRadius: AppTokens.radiusSm),
           ],
         ),
         error: (err, _) => Row(
           children: [
-            const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 20),
+            const Icon(
+              Icons.info_outline_rounded,
+              color: AppColors.warning,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             const Expanded(
               child: Text(
-                'AI Summary is not available for this period.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                'Spending summary is unavailable for this period.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
             ),
             TextButton(
@@ -307,76 +324,73 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             'critical' => (
                 AppColors.error,
                 'Over Budget',
-                Icons.warning_amber_rounded
+                Icons.warning_amber_rounded,
               ),
             'caution' => (
                 AppColors.warning,
                 'Watch Spending',
-                Icons.error_outline_rounded
+                Icons.error_outline_rounded,
               ),
             _ => (
                 AppColors.success,
                 'On Track',
-                Icons.check_circle_outline_rounded
+                Icons.check_circle_outline_rounded,
               ),
           };
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              AppColors.aiGradientStart,
-                              AppColors.aiGradientEnd,
-                            ],
+                  const Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.insights_rounded,
+                          size: 18,
+                          color: AppColors.primaryLight,
+                        ),
+                        SizedBox(width: AppTokens.spaceSm),
+                        Expanded(
+                          child: Text(
+                            'Spending Insights',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.2,
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Text(
-                        'AI Financial Intelligence',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  // Health badge
+                  const SizedBox(width: AppTokens.spaceSm),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: badgeColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: badgeColor, width: 0.8),
+                      color: badgeColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                      border: Border.all(
+                        color: badgeColor.withValues(alpha: 0.55),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(badgeIcon, size: 12, color: badgeColor),
-                        const SizedBox(width: 4),
+                        Icon(badgeIcon, size: 13, color: badgeColor),
+                        const SizedBox(width: 5),
                         Text(
                           badgeText,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: badgeColor,
                           ),
@@ -386,19 +400,15 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: AppTokens.spaceMd),
 
-              const SizedBox(height: 12),
-
-              // Summary narrative
               Text(
                 ai.summary,
                 maxLines: _isSummaryExpanded ? null : 3,
                 overflow: _isSummaryExpanded ? null : TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: AppColors.textPrimary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      height: 1.5,
+                    ),
               ),
 
               Align(
@@ -409,33 +419,20 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       _isSummaryExpanded = !_isSummaryExpanded;
                     });
                   },
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: Text(
-                    _isSummaryExpanded ? 'Show Less' : 'Read More',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryLight,
-                    ),
-                  ),
+                  child: Text(_isSummaryExpanded ? 'Show Less' : 'Read Full Summary'),
                 ),
               ),
 
-              // Key Insights
               if (ai.keyInsights.isNotEmpty) ...[
-                const SizedBox(height: 4),
                 const Text(
-                  'Key Highlights:',
+                  'Key Highlights',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppTokens.spaceSm),
                 ...ai.keyInsights.map(
                   (insight) => Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -443,21 +440,21 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Padding(
-                          padding: EdgeInsets.only(top: 4),
+                          padding: EdgeInsets.only(top: 3),
                           child: Icon(
                             Icons.trending_up_rounded,
-                            size: 14,
+                            size: 15,
                             color: AppColors.secondary,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppTokens.spaceSm),
                         Expanded(
                           child: Text(
                             insight,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               color: AppColors.textPrimary,
-                              height: 1.4,
+                              height: 1.45,
                             ),
                           ),
                         ),
@@ -467,18 +464,27 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 ),
               ],
 
-              // Recommendations (if expanded)
               if (_isSummaryExpanded && ai.recommendations.isNotEmpty) ...[
-                const Divider(color: AppColors.divider, height: 20),
-                const Text(
-                  '💡 Saving Tips:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
+                const Divider(color: AppColors.divider, height: 22),
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 15,
+                      color: AppColors.warning,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Saving Tips',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppTokens.spaceSm),
                 ...ai.recommendations.map(
                   (tip) => Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -489,18 +495,18 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                           padding: EdgeInsets.only(top: 3),
                           child: Icon(
                             Icons.check_rounded,
-                            size: 14,
+                            size: 15,
                             color: AppColors.success,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppTokens.spaceSm),
                         Expanded(
                           child: Text(
                             tip,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               color: AppColors.textPrimary,
-                              height: 1.4,
+                              height: 1.45,
                             ),
                           ),
                         ),
@@ -510,77 +516,78 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                 ),
               ],
 
-              const SizedBox(height: 12),
+              const SizedBox(height: AppTokens.spaceMd),
 
-              // Interactive Consultation / Reply CTA Bar
-              InkWell(
-                onTap: () => context.push('/ai-advisor-chat'),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: AppColors.pillBackground,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.primaryLight.withValues(alpha: 0.35),
-                      width: 1,
+              // Advisor CTA bar (44pt+ touch target)
+              Semantics(
+                button: true,
+                label: 'Open Spending Advisor chat',
+                child: InkWell(
+                  onTap: () => context.push('/ai-advisor-chat'),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minHeight: AppTokens.minTapTarget,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.25),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                      border: Border.all(
+                        color: AppColors.primaryLight.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
                           Icons.chat_bubble_outline_rounded,
-                          size: 13,
+                          size: 16,
                           color: AppColors.primaryLight,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'Ask AI Financial Advisor...',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primaryLight,
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Ask Spending Advisor',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryLight,
+                            ),
                           ),
                         ),
-                      ),
-                      const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 11,
-                        color: AppColors.primaryLight,
-                      ),
-                    ],
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.primaryLight,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
 
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
 
-              // Quick question suggestion chips
+              // Quick prompt chips (no decorative emojis, >= 40pt touch height)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     _buildAdvisorQuickChip(
-                      '💡 Save on Food?',
+                      'Save on Food?',
                       'How can I reduce my Food spending this month?',
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppTokens.spaceSm),
                     _buildAdvisorQuickChip(
-                      '📊 Budget Check',
+                      'Budget Check',
                       'Is my spending this month still safely within budget?',
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppTokens.spaceSm),
                     _buildAdvisorQuickChip(
-                      '🔍 Top Merchants',
+                      'Top Merchants',
                       'Which merchants am I spending the most at?',
                     ),
                   ],
@@ -594,61 +601,75 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
   }
 
   Widget _buildAdvisorQuickChip(String label, String question) {
-    return InkWell(
-      onTap: () => context.push('/ai-advisor-chat', extra: question),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.border, width: 0.7),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
+    return Semantics(
+      button: true,
+      label: 'Ask advisor: $label',
+      child: InkWell(
+        onTap: () => context.push('/ai-advisor-chat', extra: question),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(color: AppColors.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Breakdown Content: Chart + Categories List
-  // ---------------------------------------------------------------------------
   Widget _buildBreakdownContent(CategoryBreakdownResponse data) {
     if (data.categories.isEmpty && data.totalSpent == 0) {
       return SliverToBoxAdapter(
         child: Container(
           margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppTokens.radiusLg),
             border: Border.all(color: AppColors.border),
           ),
           alignment: Alignment.center,
-          child: const Column(
+          child: Column(
             children: [
-              Icon(Icons.pie_chart_outline_rounded,
-                  size: 48, color: AppColors.textDisabled),
-              SizedBox(height: 12),
-              Text(
+              const Icon(
+                Icons.pie_chart_outline_rounded,
+                size: 44,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(height: AppTokens.spaceMd),
+              const Text(
                 'No transactions in this period',
                 style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
                 ),
               ),
-              SizedBox(height: 4),
-              Text(
-                'Recorded BCA transactions will be automatically grouped into categories.',
+              const SizedBox(height: 6),
+              const Text(
+                'Try switching to a broader period or syncing your BCA emails on Dashboard.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: AppTokens.spaceLg),
+              OutlinedButton(
+                onPressed: () {
+                  ref.read(selectedBreakdownPeriodProvider.notifier).state =
+                      'all';
+                },
+                child: const Text('View All Time'),
               ),
             ],
           ),
@@ -658,26 +679,19 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
 
     return SliverList(
       delegate: SliverChildListDelegate([
-        // Uncategorized Alert Banner (if any)
         if (data.uncategorizedCount > 0)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: _buildUncategorizedAlert(data),
           ),
-
-        // Interactive Donut Chart Card
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: _buildChartCard(data),
         ),
-
-        // Detailed Category Ranked Breakdown
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: _buildRankedCategoryList(data),
         ),
-
-        // Top 5 Merchants
         if (data.topMerchants.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -687,18 +701,15 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Uncategorized Warning Callout
-  // ---------------------------------------------------------------------------
   Widget _buildUncategorizedAlert(CategoryBreakdownResponse data) {
     final aiState = ref.watch(aiCategorizationProvider);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppTokens.spaceLg),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.6)),
+        color: AppColors.warning.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.55)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,13 +719,16 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.2),
+                  color: AppColors.warning.withValues(alpha: 0.18),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.help_outline_rounded,
-                    color: AppColors.warning, size: 20),
+                child: const Icon(
+                  Icons.help_outline_rounded,
+                  color: AppColors.warning,
+                  size: 20,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppTokens.spaceMd),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -734,6 +748,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                         fontSize: 12,
                         color: AppColors.warning,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                   ],
@@ -741,37 +756,32 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTokens.spaceMd),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
                 backgroundColor: AppColors.warning,
-                foregroundColor: Colors.black,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                foregroundColor: AppColors.onWarning,
+                minimumSize: const Size(double.infinity, 46),
               ),
               onPressed: aiState.isCategorizing
                   ? null
                   : () => _handleAiCategorizeAll(context),
               icon: aiState.isCategorizing
                   ? const SizedBox(
-                      width: 14,
-                      height: 14,
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.black,
+                        color: AppColors.onWarning,
                       ),
                     )
-                  : const Icon(Icons.auto_awesome_rounded, size: 16),
+                  : const Icon(Icons.category_rounded, size: 18),
               label: Text(
                 aiState.isCategorizing
                     ? 'Categorizing...'
-                    : 'Auto-Categorize with AI',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    : 'Auto-Categorize All',
               ),
             ),
           ),
@@ -780,19 +790,17 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Interactive Donut Chart Card
-  // ---------------------------------------------------------------------------
   Widget _buildChartCard(CategoryBreakdownResponse data) {
-    final activeItem = (_touchedIndex >= 0 && _touchedIndex < data.categories.length)
-        ? data.categories[_touchedIndex]
-        : null;
+    final activeItem =
+        (_touchedIndex >= 0 && _touchedIndex < data.categories.length)
+            ? data.categories[_touchedIndex]
+            : null;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -801,27 +809,28 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Spending Distribution',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.2,
+              const Expanded(
+                child: Text(
+                  'Where Your Money Went',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
+              const SizedBox(width: AppTokens.spaceSm),
               Text(
                 data.label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppTokens.spaceXl),
 
-          // Donut Chart Container
           SizedBox(
             height: 220,
             child: Stack(
@@ -845,7 +854,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                     ),
                     borderData: FlBorderData(show: false),
                     sectionsSpace: 3,
-                    centerSpaceRadius: 65,
+                    centerSpaceRadius: 66,
                     sections: List.generate(data.categories.length, (i) {
                       final cat = data.categories[i];
                       final isTouched = i == _touchedIndex;
@@ -856,17 +865,16 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                         value: cat.totalAmount.toDouble(),
                         title: isTouched ? '${cat.percentage}%' : '',
                         radius: radius,
-                        titleStyle: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                        titleStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppTokens.contrastTextFor(cat.color),
+                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       );
                     }),
                   ),
                 ),
-
-                // Center Donut Text
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -876,12 +884,10 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                           : 'Total Spent',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: activeItem != null
-                            ? activeItem.color
-                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -893,18 +899,20 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       ),
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
-                        letterSpacing: -0.5,
+                        letterSpacing: -0.4,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                     if (activeItem != null)
                       Text(
-                        '${activeItem.percentage}% • ${activeItem.transactionCount} tx',
+                        '${activeItem.percentage}% · ${activeItem.transactionCount} tx',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: AppColors.textSecondary,
+                          fontFeatures: AppTokens.tabularFigures,
                         ),
                       ),
                   ],
@@ -913,9 +921,8 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTokens.spaceLg),
 
-          // Legend preview chips
           Wrap(
             spacing: 12,
             runSpacing: 8,
@@ -935,8 +942,9 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                   Text(
                     '${c.categoryName} (${c.percentage}%)',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: AppColors.textSecondary,
+                      fontFeatures: AppTokens.tabularFigures,
                     ),
                   ),
                 ],
@@ -948,158 +956,157 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Ranked Category List
-  // ---------------------------------------------------------------------------
   Widget _buildRankedCategoryList(CategoryBreakdownResponse data) {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Category Breakdown',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.2,
+              const Expanded(
+                child: Text(
+                  'Category Ranking',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
+              const SizedBox(width: AppTokens.spaceSm),
               Text(
                 '${data.categories.length} ${data.categories.length == 1 ? 'Category' : 'Categories'}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTokens.spaceLg),
           ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: data.categories.length,
             separatorBuilder: (_, __) => const Divider(
               color: AppColors.divider,
-              height: 24,
+              height: 22,
             ),
             itemBuilder: (context, index) {
               final cat = data.categories[index];
               final rank = index + 1;
 
-              return InkWell(
-                onTap: () => _showCategoryTransactionsSheet(context, cat),
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          // Rank badge
-                          Container(
-                            width: 24,
-                            height: 24,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppColors.pillBackground,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Text(
-                              '$rank',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textSecondary,
+              return Semantics(
+                button: true,
+                label: 'Inspect ${cat.categoryName} breakdown',
+                child: InkWell(
+                  onTap: () => _showCategoryTransactionsSheet(context, cat),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 26,
+                              height: 26,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceVariant,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Text(
+                                '$rank',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Color indicator
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: cat.color,
-                              shape: BoxShape.circle,
+                            const SizedBox(width: 12),
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: cat.color,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-
-                          // Category Name & tx count
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.categoryName,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${cat.transactionCount} tx · Avg ${CurrencyFormatter.compact(cat.averageAmount)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                      fontFeatures: AppTokens.tabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                  cat.categoryName,
+                                  CurrencyFormatter.format(cat.totalAmount),
                                   style: const TextStyle(
                                     fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w700,
                                     color: AppColors.textPrimary,
+                                    fontFeatures: AppTokens.tabularFigures,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${cat.transactionCount} tx • Avg ${CurrencyFormatter.compact(cat.averageAmount)}',
+                                  '${cat.percentage}%',
                                   style: const TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                     color: AppColors.textSecondary,
+                                    fontFeatures: AppTokens.tabularFigures,
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-
-                          // Amount & Percentage
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                CurrencyFormatter.format(cat.totalAmount),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${cat.percentage}%',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: cat.color,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Progress bar showing category share
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: (cat.percentage / 100).clamp(0.0, 1.0),
-                          backgroundColor: AppColors.pillBackground,
-                          valueColor: AlwaysStoppedAnimation<Color>(cat.color),
-                          minHeight: 6,
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: (cat.percentage / 100).clamp(0.0, 1.0),
+                            backgroundColor: AppColors.surfaceVariant,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(cat.color),
+                            minHeight: 6,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1110,25 +1117,25 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Top Merchants Card
-  // ---------------------------------------------------------------------------
   Widget _buildTopMerchantsCard(List<TopMerchantItem> merchants) {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.storefront_rounded,
-                  color: AppColors.secondary, size: 18),
-              SizedBox(width: 8),
+              Icon(
+                Icons.storefront_rounded,
+                color: AppColors.secondary,
+                size: 18,
+              ),
+              SizedBox(width: AppTokens.spaceSm),
               Text(
                 'Top Merchants',
                 style: TextStyle(
@@ -1140,24 +1147,28 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppTokens.spaceLg),
           ...merchants.asMap().entries.map((entry) {
             final idx = entry.key;
             final m = entry.value;
 
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Row(
                 children: [
-                  Text(
-                    '#${idx + 1}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textDisabled,
+                  SizedBox(
+                    width: 24,
+                    child: Text(
+                      '#${idx + 1}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppTokens.spaceSm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1167,7 +1178,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
                           ),
@@ -1175,7 +1186,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                         Text(
                           '${m.count} ${m.count == 1 ? 'transaction' : 'transactions'}',
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -1188,6 +1199,7 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
+                      fontFeatures: AppTokens.tabularFigures,
                     ),
                   ),
                 ],
@@ -1199,21 +1211,22 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Bottom Sheet for Category Details
-  // ---------------------------------------------------------------------------
   void _showCategoryTransactionsSheet(
-      BuildContext context, CategoryBreakdownItem category) {
+    BuildContext context,
+    CategoryBreakdownItem category,
+  ) {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTokens.radiusSheet),
+        ),
       ),
       builder: (ctx) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppTokens.spaceXl),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1239,113 +1252,126 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
                         ),
                       ),
                     ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppTokens.spaceMd),
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceVariant,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Column(
-                        children: [
-                          const Text(
-                            'Total Spent',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Total Spent',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            CurrencyFormatter.format(category.totalAmount),
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                CurrencyFormatter.format(category.totalAmount),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                  fontFeatures: AppTokens.tabularFigures,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      Column(
-                        children: [
-                          const Text(
-                            'Frequency',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
+                      const SizedBox(width: AppTokens.spaceSm),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Frequency',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${category.transactionCount}x',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                            const SizedBox(height: 4),
+                            Text(
+                              '${category.transactionCount}x',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                                fontFeatures: AppTokens.tabularFigures,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      Column(
-                        children: [
-                          const Text(
-                            'Share',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
+                      const SizedBox(width: AppTokens.spaceSm),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text(
+                              'Share',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${category.percentage}%',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: category.color,
+                            const SizedBox(height: 4),
+                            Text(
+                              '${category.percentage}%',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryLight,
+                                fontFeatures: AppTokens.tabularFigures,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppTokens.spaceLg),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
+                  child: FilledButton(
                     onPressed: () {
                       Navigator.pop(ctx);
-                      // Apply category filter to transactions screen
                       ref.read(transactionProvider.notifier).applyFilters(
                             TransactionFilters(
                               categoryId: category.categoryId,
                             ),
                           );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Filter applied: ${category.categoryName} in Transactions'),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
+                      // Navigate directly to Transactions with category filter applied
+                      context.go('/transactions');
                     },
-                    child: const Text(
-                      'View All in Transactions',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
+                    child: Text('Open ${category.categoryName} Transactions'),
                   ),
                 ),
               ],
@@ -1356,9 +1382,6 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Action Handlers
-  // ---------------------------------------------------------------------------
   Future<void> _handleAiCategorizeAll(BuildContext context) async {
     HapticFeedback.mediumImpact();
     final count =
@@ -1366,42 +1389,18 @@ class _BreakdownScreenState extends ConsumerState<BreakdownScreen> {
 
     if (!context.mounted) return;
     if (count > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('✨ Categorized $count transaction(s) with AI!'),
-          backgroundColor: AppColors.success,
-        ),
+      AppSnackBar.show(
+        context,
+        'Categorized $count transaction(s).',
+        tone: AppSnackBarTone.success,
+      );
+    } else {
+      final err = ref.read(aiCategorizationProvider).errorMessage;
+      AppSnackBar.show(
+        context,
+        err ?? 'All transactions are already categorized.',
+        tone: err != null ? AppSnackBarTone.error : AppSnackBarTone.neutral,
       );
     }
-  }
-
-  Widget _buildErrorCard(String error, String selectedPeriod) {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.error),
-      ),
-      child: Column(
-        children: [
-          const Icon(Icons.error_outline_rounded,
-              color: AppColors.error, size: 36),
-          const SizedBox(height: 12),
-          Text(
-            'Failed to load category breakdown: $error',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () =>
-                ref.invalidate(categoryBreakdownProvider(selectedPeriod)),
-            child: const Text('Try Again'),
-          ),
-        ],
-      ),
-    );
   }
 }

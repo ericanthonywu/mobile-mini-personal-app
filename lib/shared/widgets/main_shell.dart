@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 
-/// Main scaffold with smooth animated swipe between the 3 nav tabs.
+/// Main scaffold with 5 primary navigation branches.
 ///
-/// Uses [StatefulShellRoute.indexedStack] for routing (reliable state
-/// preservation). Swipe and tap transitions are handled with a slide + fade
-/// [AnimationController] that plays on top of the IndexedStack switch.
+/// Uses [StatefulShellRoute.indexedStack] for state preservation across tabs.
+/// Root horizontal swipe gesture was intentionally removed so list Slidable
+/// drawers and horizontal charts/scroll views operate without gesture conflict.
 class MainShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -20,26 +21,15 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
-
-  // Slide animation: incoming page translates from ±15% of width to 0.
-  late Animation<Offset> _slideAnim;
-
-  // Fade animation: incoming page fades from 0.75 → 1.0 opacity.
   late Animation<double> _fadeAnim;
-
-  // Direction of the last switch (true = going to a higher index).
-  bool _goingForward = true;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 270),
+      duration: AppTokens.motionFast,
     );
-    // No-op on startup — both begin and end at zero so the controller sitting
-    // at 0.0 doesn't push the content off-screen.
-    _slideAnim = const AlwaysStoppedAnimation(Offset.zero);
     _fadeAnim = const AlwaysStoppedAnimation(1.0);
   }
 
@@ -49,30 +39,24 @@ class _MainShellState extends State<MainShell>
     super.dispose();
   }
 
-  void _resetAnims({required bool forward}) {
-    _slideAnim = Tween<Offset>(
-      begin: Offset(forward ? 0.12 : -0.12, 0),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
-
-    _fadeAnim = Tween<double>(begin: 0.72, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
-    );
-  }
-
-  /// Switch branch, then play slide-in animation from the correct direction.
   void _switchTo(int newIndex) {
     final current = widget.navigationShell.currentIndex;
     if (newIndex == current) return;
 
-    _goingForward = newIndex > current;
-    _resetAnims(forward: _goingForward);
-
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     widget.navigationShell.goBranch(
       newIndex,
-      initialLocation: newIndex == current,
+      initialLocation: false,
     );
 
+    if (reduceMotion) {
+      _fadeAnim = const AlwaysStoppedAnimation(1.0);
+      return;
+    }
+
+    _fadeAnim = Tween<double>(begin: 0.84, end: 1.0).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
+    );
     _ctrl
       ..reset()
       ..forward();
@@ -89,73 +73,70 @@ class _MainShellState extends State<MainShell>
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onHorizontalDragEnd: (details) {
-          final v = details.primaryVelocity ?? 0;
-          // Swipe left → next tab (0 to 3)
-          if (v < -350 && currentIndex < 3) {
-            HapticFeedback.selectionClick();
-            _switchTo(currentIndex + 1);
-          }
-          // Swipe right → previous tab
-          else if (v > 350 && currentIndex > 0) {
-            HapticFeedback.selectionClick();
-            _switchTo(currentIndex - 1);
-          }
-        },
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (_, child) => SlideTransition(
-            position: _slideAnim,
-            child: FadeTransition(
-              opacity: _fadeAnim,
-              child: child,
-            ),
-          ),
-          child: widget.navigationShell,
-        ),
+      body: FadeTransition(
+        opacity: _fadeAnim,
+        child: widget.navigationShell,
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.border, width: 0.8)),
+          border: Border(
+            top: BorderSide(color: AppColors.border, width: 1),
+          ),
         ),
-        child: BottomNavigationBar(
-          currentIndex: currentIndex,
-          onTap: _onNavTap,
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: AppColors.surface,
-          selectedItemColor: AppColors.primary,
-          unselectedItemColor: AppColors.textSecondary,
-          selectedFontSize: 11,
-          unselectedFontSize: 11,
-          items: [
-            BottomNavigationBarItem(
-              icon: Icon(currentIndex == 0
-                  ? Icons.home_rounded
-                  : Icons.home_outlined),
-              label: 'Dashboard',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(currentIndex == 1
-                  ? Icons.receipt_long_rounded
-                  : Icons.receipt_long_outlined),
-              label: 'Transactions',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(currentIndex == 2
-                  ? Icons.calendar_month_rounded
-                  : Icons.calendar_month_outlined),
-              label: 'Calendar',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(currentIndex == 3
-                  ? Icons.donut_large_rounded
-                  : Icons.donut_large_outlined),
-              label: 'Breakdown',
-            ),
-          ],
+        child: SafeArea(
+          top: false,
+          child: BottomNavigationBar(
+            currentIndex: currentIndex,
+            onTap: _onNavTap,
+            type: BottomNavigationBarType.fixed,
+            backgroundColor: AppColors.surface,
+            selectedItemColor: AppColors.primaryLight,
+            unselectedItemColor: AppColors.textSecondary,
+            selectedFontSize: 12,
+            unselectedFontSize: 12,
+            elevation: 0,
+            items: [
+              BottomNavigationBarItem(
+                icon: Icon(
+                  currentIndex == 0 ? Icons.home_rounded : Icons.home_outlined,
+                ),
+                label: 'Dashboard',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(
+                  currentIndex == 1
+                      ? Icons.receipt_long_rounded
+                      : Icons.receipt_long_outlined,
+                ),
+                label: 'Transactions',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(
+                  currentIndex == 2
+                      ? Icons.calendar_month_rounded
+                      : Icons.calendar_month_outlined,
+                ),
+                label: 'Calendar',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(
+                  currentIndex == 3
+                      ? Icons.donut_large_rounded
+                      : Icons.donut_large_outlined,
+                ),
+                label: 'Breakdown',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(
+                  currentIndex == 4
+                      ? Icons.flight_rounded
+                      : Icons.flight_outlined,
+                ),
+                label: 'Travel',
+              ),
+            ],
+          ),
         ),
       ),
     );

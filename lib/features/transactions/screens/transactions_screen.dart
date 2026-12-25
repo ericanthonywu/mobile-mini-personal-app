@@ -3,13 +3,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
+import 'package:expense_tracker/core/utils/date_formatter.dart';
 import 'package:expense_tracker/features/transactions/providers/transaction_provider.dart';
 import 'package:expense_tracker/features/transactions/models/transaction_model.dart';
 import 'package:expense_tracker/features/categories/providers/category_provider.dart';
 import 'package:expense_tracker/features/breakdown/providers/breakdown_provider.dart';
 import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
+import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
+import 'package:expense_tracker/shared/widgets/app_snackbar.dart';
 import 'package:expense_tracker/shared/widgets/transaction_card.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
@@ -29,7 +33,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
 
   DateTime? _selectedDateFrom;
   DateTime? _selectedDateTo;
-  String? _selectedDateLabel;
 
   // Track selections for persistent sheet state
   String _tempFilterType = 'month'; // 'month', 'week', 'cc', 'custom'
@@ -58,7 +61,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
         setState(() {
           _selectedDateFrom = state.filters.dateFrom;
           _selectedDateTo = state.filters.dateTo;
-          _selectedDateLabel = state.dateLabel;
           _isIgnoredFilter = state.filters.isIgnored;
           _categoryFilter = state.filters.categoryId;
           if (state.filters.search != null) {
@@ -173,11 +175,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     }
   }
 
+  static bool _isSameCalendarDay(DateTime a, DateTime b) {
+    final al = a.toLocal();
+    final bl = b.toLocal();
+    return al.year == bl.year && al.month == bl.month && al.day == bl.day;
+  }
+
   void _applyDateFilter(DateTime? from, DateTime? to, String? label) {
     setState(() {
       _selectedDateFrom = from;
       _selectedDateTo = to;
-      _selectedDateLabel = label;
     });
 
     final notifier = ref.read(transactionProvider.notifier);
@@ -185,7 +192,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     if (from == null || to == null) {
       notifier.applyFilters(state.filters.copyWith(clearDate: true), clearDateLabel: true);
     } else {
-      notifier.applyFilters(state.filters.copyWith(dateFrom: from, dateTo: to), dateLabel: label);
+      notifier.applyFilters(
+        state.filters.copyWith(dateFrom: from, dateTo: to, dateBasis: 'transaction'),
+        dateLabel: label,
+      );
     }
   }
 
@@ -200,7 +210,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     if (providerState.filters.dateFrom != null) {
       _selectedDateFrom = providerState.filters.dateFrom;
       _selectedDateTo = providerState.filters.dateTo;
-      _selectedDateLabel = providerState.dateLabel;
       _tempYear = providerState.filters.dateFrom!.year;
       _tempMonth = providerState.filters.dateFrom!.month;
       _tempCustomFrom = providerState.filters.dateFrom;
@@ -222,7 +231,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20, 20, 20,
-                20 + MediaQuery.of(context).viewInsets.bottom,
+                20 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -233,7 +242,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     children: [
                       Text('Filter Date', style: Theme.of(context).textTheme.titleLarge),
                       IconButton(
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(Icons.close_rounded),
+                        tooltip: 'Close',
                         onPressed: () => Navigator.pop(context),
                       ),
                     ],
@@ -243,91 +253,40 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                      border: Border.all(color: AppColors.border),
                     ),
                     padding: const EdgeInsets.all(4),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(() => _tempFilterType = 'month'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _tempFilterType == 'month' ? AppColors.primary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Month',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: _tempFilterType == 'month' ? Colors.white : AppColors.textSecondary,
+                        for (final tab in const [
+                          ('month', 'Month'),
+                          ('week', 'Week'),
+                          ('cc', 'CC Bill'),
+                          ('custom', 'Custom'),
+                        ])
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setModalState(() => _tempFilterType = tab.$1),
+                              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                              child: Container(
+                                constraints: const BoxConstraints(minHeight: 40),
+                                decoration: BoxDecoration(
+                                  color: _tempFilterType == tab.$1 ? AppColors.primary : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  tab.$2,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: _tempFilterType == tab.$1 ? AppColors.onPrimary : AppColors.textSecondary,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(() => _tempFilterType = 'week'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _tempFilterType == 'week' ? AppColors.primary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Week',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: _tempFilterType == 'week' ? Colors.white : AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(() => _tempFilterType = 'cc'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _tempFilterType == 'cc' ? AppColors.primary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'CC Bill',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: _tempFilterType == 'cc' ? Colors.white : AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(() => _tempFilterType = 'custom'),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _tempFilterType == 'custom' ? AppColors.primary : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Custom',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: _tempFilterType == 'custom' ? Colors.white : AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -340,24 +299,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.chevron_left, color: AppColors.textPrimary),
+                          icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+                          tooltip: 'Previous year',
                           onPressed: () => setModalState(() => _tempYear--),
                         ),
                         Text(
                           '$_tempYear',
                           style: const TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         IconButton(
                           icon: Icon(
-                            Icons.chevron_right,
+                            Icons.chevron_right_rounded,
                             color: _tempYear >= currentYear
-                                ? AppColors.textDisabled.withOpacity(0.3)
+                                ? AppColors.textDisabled
                                 : AppColors.textPrimary,
                           ),
+                          tooltip: 'Next year',
                           onPressed: _tempYear >= currentYear
                               ? null
                               : () => setModalState(() => _tempYear++),
@@ -373,7 +335,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         crossAxisCount: 3,
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
-                        childAspectRatio: 2.2,
+                        childAspectRatio: 2.1,
                       ),
                       itemCount: 12,
                       itemBuilder: (context, index) {
@@ -389,7 +351,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             _selectedDateFrom!.day == 1 &&
                             _selectedDateTo!.day == DateTime(_tempYear, monthNum + 1, 0).day;
 
-                        return GestureDetector(
+                        return InkWell(
                           onTap: isFutureMonth
                               ? null
                               : () {
@@ -399,14 +361,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                   _applyDateFilter(start, end, "${_monthNames[index]} $_tempYear");
                                   Navigator.pop(context);
                                 },
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                           child: Container(
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary
                                   : isFutureMonth
-                                      ? AppColors.surfaceVariant.withOpacity(0.3)
+                                      ? AppColors.surfaceVariant.withValues(alpha: 0.4)
                                       : AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                               border: Border.all(
                                 color: isSelected ? AppColors.primary : AppColors.border,
                               ),
@@ -415,11 +378,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             child: Text(
                               _monthShortNames[index],
                               style: TextStyle(
-                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
                                 color: isSelected
-                                    ? Colors.white
+                                    ? AppColors.onPrimary
                                     : isFutureMonth
-                                        ? AppColors.textDisabled.withOpacity(0.35)
+                                        ? AppColors.textDisabled
                                         : AppColors.textPrimary,
                               ),
                             ),
@@ -433,7 +397,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.chevron_left, color: AppColors.textPrimary),
+                          icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+                          tooltip: 'Previous month',
                           onPressed: () {
                             setModalState(() {
                               if (_tempMonth == 1) {
@@ -449,18 +414,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           "${_monthNames[_tempMonth - 1]} $_tempYear",
                           style: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         IconButton(
                           icon: Icon(
-                            Icons.chevron_right,
+                            Icons.chevron_right_rounded,
                             color: (_tempYear > currentYear ||
                                     (_tempYear == currentYear && _tempMonth >= currentMonth))
-                                ? AppColors.textDisabled.withOpacity(0.3)
+                                ? AppColors.textDisabled
                                 : AppColors.textPrimary,
                           ),
+                          tooltip: 'Next month',
                           onPressed: (_tempYear > currentYear ||
                                   (_tempYear == currentYear && _tempMonth >= currentMonth))
                               ? null
@@ -496,7 +463,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             _selectedDateFrom!.isAtSameMomentAs(wkStart) &&
                             _selectedDateTo!.isAtSameMomentAs(wkEnd);
 
-                        return GestureDetector(
+                        return InkWell(
                           onTap: isFutureWeek
                               ? null
                               : () {
@@ -507,15 +474,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                   );
                                   Navigator.pop(context);
                                 },
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                           child: Container(
+                            constraints: const BoxConstraints(minHeight: AppTokens.minTapTarget),
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary
                                   : isFutureWeek
-                                      ? AppColors.surfaceVariant.withOpacity(0.3)
+                                      ? AppColors.surfaceVariant.withValues(alpha: 0.4)
                                       : AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                               border: Border.all(
                                 color: isSelected ? AppColors.primary : AppColors.border,
                               ),
@@ -526,11 +495,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 Text(
                                   "Week $wkIdx",
                                   style: TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
                                     color: isSelected
-                                        ? Colors.white
+                                        ? AppColors.onPrimary
                                         : isFutureWeek
-                                            ? AppColors.textDisabled.withOpacity(0.35)
+                                            ? AppColors.textDisabled
                                             : AppColors.textPrimary,
                                   ),
                                 ),
@@ -538,10 +508,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                   _formatWeekRange(wkStart, wkEnd),
                                   style: TextStyle(
                                     fontSize: 13,
+                                    fontFeatures: AppTokens.tabularFigures,
                                     color: isSelected
-                                        ? Colors.white70
+                                        ? AppColors.onPrimary.withValues(alpha: 0.85)
                                         : isFutureWeek
-                                            ? AppColors.textDisabled.withOpacity(0.35)
+                                            ? AppColors.textDisabled
                                             : AppColors.textSecondary,
                                   ),
                                 ),
@@ -557,24 +528,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.chevron_left, color: AppColors.textPrimary),
+                          icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textPrimary),
+                          tooltip: 'Previous year',
                           onPressed: () => setModalState(() => _tempYear--),
                         ),
                         Text(
                           '$_tempYear',
                           style: const TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         IconButton(
                           icon: Icon(
-                            Icons.chevron_right,
+                            Icons.chevron_right_rounded,
                             color: _tempYear >= currentYear
-                                ? AppColors.textDisabled.withOpacity(0.3)
+                                ? AppColors.textDisabled
                                 : AppColors.textPrimary,
                           ),
+                          tooltip: 'Next year',
                           onPressed: _tempYear >= currentYear
                               ? null
                               : () => setModalState(() => _tempYear++),
@@ -584,9 +558,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     const SizedBox(height: 4),
                     const Center(
                       child: Text(
-                        'Cycle: 4th of selected month – 3rd of next month',
+                        'Billing cycle: 4th of selected month to 3rd of next month',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: AppColors.textSecondary,
                         ),
                       ),
@@ -600,7 +574,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         crossAxisCount: 3,
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
-                        childAspectRatio: 1.8,
+                        childAspectRatio: 1.65,
                       ),
                       itemCount: 12,
                       itemBuilder: (context, index) {
@@ -618,9 +592,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             _selectedDateTo != null &&
                             _selectedDateTo!.day == 3;
 
-                        final rangeSubtext = '4 ${_monthShortNames[monthNum - 1]} – 3 ${_monthShortNames[nextMonthDate.month - 1]}';
+                        final rangeSubtext = '4 ${_monthShortNames[monthNum - 1]} - 3 ${_monthShortNames[nextMonthDate.month - 1]}';
 
-                        return GestureDetector(
+                        return InkWell(
                           onTap: isFutureCycle
                               ? null
                               : () {
@@ -629,14 +603,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                   _applyDateFilter(start, end, label);
                                   Navigator.pop(context);
                                 },
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                           child: Container(
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary
                                   : isFutureCycle
-                                      ? AppColors.surfaceVariant.withOpacity(0.3)
+                                      ? AppColors.surfaceVariant.withValues(alpha: 0.4)
                                       : AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                               border: Border.all(
                                 color: isSelected ? AppColors.primary : AppColors.border,
                               ),
@@ -649,25 +624,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 Text(
                                   _monthShortNames[index],
                                   style: TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 13,
                                     color: isSelected
-                                        ? Colors.white
+                                        ? AppColors.onPrimary
                                         : isFutureCycle
-                                            ? AppColors.textDisabled.withOpacity(0.35)
+                                            ? AppColors.textDisabled
                                             : AppColors.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   rangeSubtext,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 9,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w500,
+                                    fontFeatures: AppTokens.tabularFigures,
                                     color: isSelected
-                                        ? Colors.white70
+                                        ? AppColors.onPrimary.withValues(alpha: 0.85)
                                         : isFutureCycle
-                                            ? AppColors.textDisabled.withOpacity(0.25)
+                                            ? AppColors.textDisabled
                                             : AppColors.secondary,
                                   ),
                                 ),
@@ -679,7 +657,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     ),
                   ] else if (_tempFilterType == 'custom') ...[
                     // Custom date range picker trigger
-                    GestureDetector(
+                    InkWell(
                       onTap: () async {
                         final picked = await showDateRangePicker(
                           context: context,
@@ -693,7 +671,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                               data: Theme.of(context).copyWith(
                                 colorScheme: const ColorScheme.dark(
                                   primary: AppColors.primary,
-                                  onPrimary: Colors.white,
+                                  onPrimary: AppColors.onPrimary,
                                   surface: AppColors.surface,
                                   onSurface: AppColors.textPrimary,
                                 ),
@@ -710,23 +688,26 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           });
                         }
                       },
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                       child: Container(
+                        constraints: const BoxConstraints(minHeight: 52),
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceVariant,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                          border: Border.all(color: AppColors.borderStrong),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.date_range, color: AppColors.primary),
+                            const Icon(Icons.date_range_rounded, color: AppColors.primaryLight),
                             const SizedBox(width: 10),
                             Text(
                               _tempCustomFrom != null && _tempCustomTo != null
                                   ? _formatCustomRangeLabel(_tempCustomFrom!, _tempCustomTo!)
                                   : 'Select Date Range',
                               style: TextStyle(
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: _tempCustomFrom != null ? AppColors.textPrimary : AppColors.textSecondary,
                               ),
@@ -736,7 +717,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       ),
                     ),
                     if (_tempCustomFrom != null && _tempCustomTo != null) ...[
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
@@ -760,19 +741,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             );
                             Navigator.pop(context);
                           },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.w600)),
+                          child: const Text('Apply Date Range'),
                         ),
                       ),
                     ],
                   ],
 
                   if (_selectedDateFrom != null) ...[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
@@ -782,13 +758,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         },
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.error,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          minimumSize: const Size(double.infinity, 46),
                         ),
-                        child: const Text('Clear Date Filter', style: TextStyle(fontWeight: FontWeight.w600)),
+                        child: const Text('Clear Date Filter'),
                       ),
                     ),
                   ] else ...[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
                   ],
                 ],
               ),
@@ -800,9 +776,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
   }
 
   void _applySearch(String value) {
+    setState(() {});
     final notifier = ref.read(transactionProvider.notifier);
     notifier.applyFilters(
       ref.read(transactionProvider).filters.copyWith(search: value, clearSearch: value.isEmpty),
+    );
+  }
+
+  void _resetAllFilters() {
+    _searchController.clear();
+    setState(() {
+      _isIgnoredFilter = null;
+      _categoryFilter = null;
+      _selectedDateFrom = null;
+      _selectedDateTo = null;
+    });
+    ref.read(transactionProvider.notifier).applyFilters(
+      const TransactionFilters(),
+      clearDateLabel: true,
     );
   }
 
@@ -812,6 +803,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     final state = ref.watch(transactionProvider);
     final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
     final travelMode = ref.watch(travelModeProvider).valueOrNull;
+    final aiCatState = ref.watch(aiCategorizationProvider);
     final isTravelModeOn = travelMode?.enabled ?? false;
 
     final hasDateFilter = state.filters.dateFrom != null || state.filters.dateTo != null;
@@ -819,13 +811,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     return Scaffold(
       backgroundColor: AppColors.background,
       floatingActionButton: FloatingActionButton(
+        tooltip: 'Add manual transaction',
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onPrimary,
         onPressed: () => _showAddTransactionSheet(context),
-        child: const Icon(Icons.add),
+        child: const Icon(Icons.add_rounded),
       ),
       body: RefreshIndicator(
-        color: AppColors.primary,
+        color: AppColors.primaryLight,
         backgroundColor: AppColors.surface,
         onRefresh: () => ref.read(transactionProvider.notifier).fetch(),
         child: CustomScrollView(
@@ -841,28 +834,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                   Padding(
                     padding: const EdgeInsets.only(right: 4),
                     child: InkWell(
-                      onTap: () => context.push('/travel'),
-                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => context.go('/travel'),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        constraints: const BoxConstraints(minHeight: 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: AppColors.travel.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(14),
+                          color: AppColors.travel.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                           border: Border.all(
                             color: AppColors.travel.withValues(alpha: 0.65),
-                            width: 0.9,
                           ),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.flight_takeoff_rounded,
-                                size: 13, color: AppColors.travel),
-                            SizedBox(width: 4),
+                                size: 14, color: AppColors.travel),
+                            SizedBox(width: 5),
                             Text(
                               'Travel Mode',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.travel,
                               ),
@@ -873,24 +866,43 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     ),
                   ),
                 IconButton(
-                  tooltip: 'Auto-categorize with AI',
-                  icon: const Icon(Icons.auto_awesome_rounded, color: AppColors.aiPurple),
-                  onPressed: () async {
-                    HapticFeedback.mediumImpact();
-                    final count = await ref.read(aiCategorizationProvider.notifier).categorizeAll();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('✨ Categorized $count transaction(s) with AI!'),
-                        backgroundColor: AppColors.success,
-                      ),
-                    );
-                  },
+                  tooltip: 'Auto-categorize uncategorized transactions',
+                  icon: aiCatState.isCategorizing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primaryLight,
+                          ),
+                        )
+                      : const Icon(Icons.category_rounded, color: AppColors.primaryLight),
+                  onPressed: aiCatState.isCategorizing
+                      ? null
+                      : () async {
+                          HapticFeedback.mediumImpact();
+                          final count = await ref.read(aiCategorizationProvider.notifier).categorizeAll();
+                          if (!context.mounted) return;
+                          if (count > 0) {
+                            AppSnackBar.show(
+                              context,
+                              'Categorized $count transaction(s).',
+                              tone: AppSnackBarTone.success,
+                            );
+                          } else {
+                            final err = ref.read(aiCategorizationProvider).errorMessage;
+                            AppSnackBar.show(
+                              context,
+                              err ?? 'All transactions are already categorized.',
+                              tone: err != null ? AppSnackBarTone.error : AppSnackBarTone.neutral,
+                            );
+                          }
+                        },
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
               ],
               bottom: PreferredSize(
-                preferredSize: Size.fromHeight(hasDateFilter ? 146 : 100),
+                preferredSize: Size.fromHeight(hasDateFilter ? 162 : 114),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Column(
@@ -901,10 +913,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         onChanged: _applySearch,
                         decoration: InputDecoration(
                           hintText: 'Search merchant...',
-                          prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                          prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textSecondary),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  tooltip: 'Clear search',
                                   onPressed: () {
                                     _searchController.clear();
                                     _applySearch('');
@@ -913,7 +926,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                               : null,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       // Filter chips row
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -995,7 +1008,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceVariant,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: Row(
@@ -1003,14 +1016,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.receipt_long, size: 14, color: AppColors.textSecondary),
+                                  const Icon(Icons.receipt_long_rounded, size: 15, color: AppColors.textSecondary),
                                   const SizedBox(width: 6),
                                   Text(
                                     '${state.total} Transaction(s)',
                                     style: const TextStyle(
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
                                       color: AppColors.textSecondary,
+                                      fontFeatures: AppTokens.tabularFigures,
                                     ),
                                   ),
                                 ],
@@ -1019,8 +1033,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 CurrencyFormatter.format(state.totalAmount),
                                 style: const TextStyle(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w700,
                                   color: AppColors.primaryLight,
+                                  fontFeatures: AppTokens.tabularFigures,
                                 ),
                               ),
                             ],
@@ -1061,16 +1076,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(state.error!, style: const TextStyle(color: AppColors.error)),
-                TextButton(
-                  onPressed: () => ref.read(transactionProvider.notifier).fetch(),
-                  child: const Text('Try Again'),
-                ),
-              ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+              child: AppErrorWidget(
+                error: state.error!,
+                label: state.error!,
+                onRetry: () => ref.read(transactionProvider.notifier).fetch(),
+              ),
             ),
           ),
         ),
@@ -1078,17 +1091,56 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     }
 
     if (state.transactions.isEmpty) {
+      final hasFilters = state.filters.dateFrom != null ||
+          state.filters.categoryId != null ||
+          state.filters.isIgnored != null ||
+          (state.filters.search != null && state.filters.search!.isNotEmpty);
+
       return [
-        const SliverFillRemaining(
+        SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.receipt_long_outlined, size: 56, color: AppColors.textDisabled),
-                SizedBox(height: 12),
-                Text('No transactions found', style: TextStyle(color: AppColors.textSecondary)),
-              ],
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.receipt_long_outlined,
+                    size: 48,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    hasFilters
+                        ? 'No matching transactions'
+                        : 'No transactions recorded yet',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    hasFilters
+                        ? 'Try clearing your active search or date/category filters.'
+                        : 'Sync your BCA emails from Dashboard or tap + to add one manually.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (hasFilters) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: _resetAllFilters,
+                      child: const Text('Reset Filters'),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1160,6 +1212,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                   },
                   onCategoryTap: () => _showCategoryPicker(context, tx),
                   onAmountTap: () => _showAmountEditor(context, tx),
+                  onDateTap: () => _showDateEditor(context, tx),
                   onDelete: () => _confirmDelete(context, tx),
                   onAiCategorize: tx.category == null
                       ? () async {
@@ -1168,11 +1221,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                               .read(aiCategorizationProvider.notifier)
                               .categorizeSingle(tx.id);
                           if (ok && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('✨ Transaction categorized with AI!'),
-                                backgroundColor: AppColors.success,
-                              ),
+                            AppSnackBar.show(
+                              context,
+                              'Transaction categorized.',
+                              tone: AppSnackBarTone.success,
                             );
                           }
                         }
@@ -1197,14 +1249,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: CircularProgressIndicator(color: AppColors.primary),
+              child: CircularProgressIndicator(color: AppColors.primaryLight),
             ),
           );
         }),
       ));
     }
 
-    slivers.add(const SliverPadding(padding: EdgeInsets.only(bottom: 32)));
+    // Reserve clearance above the floating '+' button
+    slivers.add(const SliverPadding(padding: EdgeInsets.only(bottom: 96)));
     return slivers;
   }
 
@@ -1213,7 +1266,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+          side: const BorderSide(color: AppColors.border),
+        ),
         title: const Text('Delete Transaction'),
         content: Text(
           'Permanently delete "${tx.merchant}"? This cannot be undone.',
@@ -1226,7 +1282,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogCtx, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.errorFill,
+              foregroundColor: AppColors.onError,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -1237,11 +1296,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
 
     final error = await ref.read(transactionProvider.notifier).deleteTransaction(tx.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error ?? 'Transaction deleted'),
-        backgroundColor: error != null ? AppColors.error : null,
-      ),
+    AppSnackBar.show(
+      context,
+      error ?? 'Transaction deleted.',
+      tone: error != null ? AppSnackBarTone.error : AppSnackBarTone.success,
     );
   }
 
@@ -1253,6 +1311,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
     final amountController = TextEditingController();
     final notesController = TextEditingController();
     DateTime selectedDate = DateTime.now();
+    DateTime? selectedBudgetDate;
     String? selectedCategoryId =
         (isTravelModeOn && travelMode != null && travelMode.categoryId.isNotEmpty)
             ? travelMode.categoryId
@@ -1276,41 +1335,45 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
               final merchant = merchantController.text.trim();
               final amount = int.tryParse(amountController.text);
               if (merchant.isEmpty || amount == null || amount <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Enter a merchant and a valid amount'),
-                    backgroundColor: AppColors.error,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  'Enter a merchant and a valid amount.',
+                  tone: AppSnackBarTone.error,
                 );
                 return;
               }
 
               setModalState(() => submitting = true);
+              final effectiveBudgetDate = (selectedBudgetDate != null &&
+                      !_isSameCalendarDay(selectedBudgetDate!, selectedDate))
+                  ? selectedBudgetDate
+                  : null;
               final error = await ref.read(transactionProvider.notifier).createTransaction(
                     merchant: merchant,
                     amount: amount,
                     date: selectedDate,
+                    budgetDate: effectiveBudgetDate,
                     categoryId: selectedCategoryId,
                     notes: notesController.text.trim(),
                   );
               if (!sheetCtx.mounted) return;
               if (error != null) {
                 setModalState(() => submitting = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(error), backgroundColor: AppColors.error),
-                );
+                AppSnackBar.show(context, error, tone: AppSnackBarTone.error);
                 return;
               }
               Navigator.pop(sheetCtx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Transaction added')),
+              AppSnackBar.show(
+                context,
+                'Transaction added.',
+                tone: AppSnackBarTone.success,
               );
             }
 
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20, 20, 20,
-                20 + MediaQuery.of(sheetCtx).viewInsets.bottom,
+                20 + MediaQuery.of(sheetCtx).viewInsets.bottom + MediaQuery.of(sheetCtx).padding.bottom,
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -1322,7 +1385,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       children: [
                         Text('Add Transaction', style: Theme.of(context).textTheme.titleLarge),
                         IconButton(
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.close_rounded),
+                          tooltip: 'Close',
                           onPressed: () => Navigator.pop(sheetCtx),
                         ),
                       ],
@@ -1330,10 +1394,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     const SizedBox(height: 12),
                     if (isTravelModeOn) ...[
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
                           color: AppColors.travel.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                           border: Border.all(
                             color: AppColors.travel.withValues(alpha: 0.5),
                           ),
@@ -1341,15 +1405,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         child: Row(
                           children: [
                             const Icon(Icons.flight_takeoff_rounded,
-                                size: 15, color: AppColors.travel),
+                                size: 16, color: AppColors.travel),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 travelMode?.tripName != null && travelMode!.tripName!.isNotEmpty
-                                    ? 'Travel Mode ON (${travelMode.tripName}) — defaults to Travel'
-                                    : 'Travel Mode ON — defaults to Travel (skips AI)',
+                                    ? 'Travel Mode on (${travelMode.tripName}): defaults to Travel.'
+                                    : 'Travel Mode on: defaults to Travel (skips auto-tag).',
                                 style: const TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.travel,
                                 ),
@@ -1396,7 +1460,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             data: Theme.of(context).copyWith(
                               colorScheme: const ColorScheme.dark(
                                 primary: AppColors.primary,
-                                onPrimary: Colors.white,
+                                onPrimary: AppColors.onPrimary,
                                 surface: AppColors.surface,
                                 onSurface: AppColors.textPrimary,
                               ),
@@ -1428,6 +1492,86 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             Text(dateLabel, style: const TextStyle(color: AppColors.textPrimary)),
                           ],
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Budget period
+                    Text('Budget period', style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: submitting
+                          ? null
+                          : () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: selectedBudgetDate ?? selectedDate,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+                                builder: (pickerCtx, child) => Theme(
+                                  data: Theme.of(pickerCtx).copyWith(
+                                    colorScheme: const ColorScheme.dark(
+                                      primary: AppColors.primary,
+                                      onPrimary: AppColors.onPrimary,
+                                      surface: AppColors.surface,
+                                      onSurface: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  child: child!,
+                                ),
+                              );
+                              if (picked != null) {
+                                setModalState(() {
+                                  selectedBudgetDate = DateTime(
+                                    picked.year,
+                                    picked.month,
+                                    picked.day,
+                                    12,
+                                  );
+                                });
+                              }
+                            },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.event_repeat_rounded, size: 16, color: AppColors.secondary),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                selectedBudgetDate == null
+                                    ? 'Same as transaction date'
+                                    : DateFormatter.date(selectedBudgetDate!),
+                                style: TextStyle(
+                                  color: selectedBudgetDate == null
+                                      ? AppColors.textSecondary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (selectedBudgetDate != null)
+                              TextButton(
+                                onPressed: submitting
+                                    ? null
+                                    : () => setModalState(() => selectedBudgetDate = null),
+                                child: const Text('Reset'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Counts toward the weekly & monthly budget of this date. BCA statement still uses the transaction date.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                     if (categories.isNotEmpty) ...[
@@ -1465,18 +1609,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: submitting ? null : submit,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
                         child: submitting
                             ? const SizedBox(
                                 height: 20,
                                 width: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onPrimary),
                               )
-                            : const Text('Add Transaction', style: TextStyle(fontWeight: FontWeight.w600)),
+                            : const Text('Add Transaction'),
                       ),
                     ),
                   ],
@@ -1600,16 +1739,335 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                     );
                   }
                 },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w600)),
+                child: const Text('Save Amount'),
               ),
             ),
           ],
         ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  void _showDateEditor(BuildContext context, TransactionModel tx) {
+    DateTime selectedDate = tx.transactionDate.toLocal();
+    DateTime? selectedBudgetDate = tx.budgetDate?.toLocal();
+    bool submitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalContext, setModalState) {
+          Future<void> pickDate() async {
+            final now = DateTime.now();
+            final lastDate = selectedDate.isAfter(now) ? selectedDate : now;
+            final picked = await showDatePicker(
+              context: modalContext,
+              initialDate: selectedDate,
+              firstDate: DateTime(2020),
+              lastDate: lastDate,
+              builder: (pickerCtx, child) => Theme(
+                data: Theme.of(pickerCtx).copyWith(
+                  colorScheme: const ColorScheme.dark(
+                    primary: AppColors.primary,
+                    onPrimary: AppColors.onPrimary,
+                    surface: AppColors.surface,
+                    onSurface: AppColors.textPrimary,
+                  ),
+                ),
+                child: child!,
+              ),
+            );
+            if (picked != null) {
+              setModalState(() {
+                selectedDate = DateTime(
+                  picked.year,
+                  picked.month,
+                  picked.day,
+                  selectedDate.hour,
+                  selectedDate.minute,
+                  selectedDate.second,
+                );
+              });
+            }
+          }
+
+          Future<void> pickTime() async {
+            final picked = await showTimePicker(
+              context: modalContext,
+              initialTime: TimeOfDay.fromDateTime(selectedDate),
+              builder: (pickerCtx, child) => Theme(
+                data: Theme.of(pickerCtx).copyWith(
+                  colorScheme: const ColorScheme.dark(
+                    primary: AppColors.primary,
+                    onPrimary: AppColors.onPrimary,
+                    surface: AppColors.surface,
+                    onSurface: AppColors.textPrimary,
+                  ),
+                ),
+                child: MediaQuery(
+                  data: MediaQuery.of(pickerCtx).copyWith(alwaysUse24HourFormat: true),
+                  child: child!,
+                ),
+              ),
+            );
+            if (picked != null) {
+              setModalState(() {
+                selectedDate = DateTime(
+                  selectedDate.year,
+                  selectedDate.month,
+                  selectedDate.day,
+                  picked.hour,
+                  picked.minute,
+                );
+              });
+            }
+          }
+
+          Future<void> pickBudgetDate() async {
+            final picked = await showDatePicker(
+              context: modalContext,
+              initialDate: selectedBudgetDate ?? selectedDate,
+              firstDate: DateTime(2020),
+              lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+              builder: (pickerCtx, child) => Theme(
+                data: Theme.of(pickerCtx).copyWith(
+                  colorScheme: const ColorScheme.dark(
+                    primary: AppColors.primary,
+                    onPrimary: AppColors.onPrimary,
+                    surface: AppColors.surface,
+                    onSurface: AppColors.textPrimary,
+                  ),
+                ),
+                child: child!,
+              ),
+            );
+            if (picked != null) {
+              setModalState(() {
+                selectedBudgetDate = DateTime(
+                  picked.year,
+                  picked.month,
+                  picked.day,
+                  12,
+                );
+              });
+            }
+          }
+
+          Future<void> save() async {
+            setModalState(() => submitting = true);
+            final sameDay = selectedBudgetDate != null &&
+                _isSameCalendarDay(selectedBudgetDate!, selectedDate);
+            final shouldClear = selectedBudgetDate == null || sameDay;
+            final error = await ref.read(transactionProvider.notifier).updateTransaction(
+              tx.id,
+              transactionDate: selectedDate,
+              budgetDate: shouldClear ? null : selectedBudgetDate,
+              clearBudgetDate: shouldClear && tx.budgetDate != null,
+            );
+            if (!sheetCtx.mounted) return;
+            if (error != null) {
+              setModalState(() => submitting = false);
+              AppSnackBar.show(sheetCtx, error, tone: AppSnackBarTone.error);
+              return;
+            }
+            ref.invalidate(categoryBreakdownProvider);
+            ref.invalidate(aiSummaryProvider);
+            Navigator.pop(sheetCtx);
+            if (!context.mounted) return;
+            AppSnackBar.show(
+              context,
+              'Transaction updated.',
+              tone: AppSnackBarTone.success,
+            );
+          }
+
+          final timeLabel =
+              '${selectedDate.hour.toString().padLeft(2, '0')}:${selectedDate.minute.toString().padLeft(2, '0')} WIB';
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.of(sheetCtx).viewInsets.bottom + MediaQuery.of(sheetCtx).padding.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Edit Date', style: Theme.of(modalContext).textTheme.titleLarge),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(sheetCtx),
+                    ),
+                  ],
+                ),
+                Text(tx.merchant, style: Theme.of(modalContext).textTheme.bodySmall),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: InkWell(
+                        onTap: submitting ? null : pickDate,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 16,
+                                color: AppColors.primaryLight,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  DateFormatter.date(selectedDate),
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: InkWell(
+                        onTap: submitting ? null : pickTime,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.schedule_rounded,
+                                size: 16,
+                                color: AppColors.primaryLight,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  timeLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: AppTokens.tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text('Budget period', style: Theme.of(modalContext).textTheme.bodySmall),
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: submitting ? null : pickBudgetDate,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.event_repeat_rounded,
+                          size: 16,
+                          color: AppColors.secondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            selectedBudgetDate == null
+                                ? 'Same as transaction date'
+                                : DateFormatter.date(selectedBudgetDate!),
+                            style: TextStyle(
+                              color: selectedBudgetDate == null
+                                  ? AppColors.textSecondary
+                                  : AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: AppTokens.tabularFigures,
+                            ),
+                          ),
+                        ),
+                        if (selectedBudgetDate != null)
+                          TextButton(
+                            onPressed: submitting
+                                ? null
+                                : () => setModalState(() => selectedBudgetDate = null),
+                            child: const Text('Reset'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Counts toward the weekly & monthly budget of this date. BCA statement still uses the transaction date.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: submitting ? null : save,
+                    child: submitting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.onPrimary,
+                            ),
+                          )
+                        : const Text('Save Date'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1725,37 +2183,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            const Row(
                               children: [
-                                const Row(
-                                  children: [
-                                    Icon(Icons.receipt_long_rounded, size: 14, color: AppColors.primaryLight),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'BCA STATEMENT RECONCILIATION',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.5,
-                                        color: AppColors.primaryLight,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: const Text(
-                                    'E-STATEMENT',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primaryLight,
-                                    ),
+                                Icon(Icons.receipt_long_rounded, size: 16, color: AppColors.primaryLight),
+                                SizedBox(width: 6),
+                                Text(
+                                  'BCA Statement Reconciliation',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryLight,
                                   ),
                                 ),
                               ],
@@ -1764,9 +2201,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                             const Text(
                               'Match credit card statement charges against your actual spending after splits.',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: AppColors.textSecondary,
-                                height: 1.3,
+                                height: 1.4,
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -1792,14 +2229,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                           fontSize: 15,
                                           fontWeight: FontWeight.w700,
                                           color: AppColors.textPrimary,
+                                          fontFeatures: AppTokens.tabularFigures,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       const Text(
                                         'Original credit card charge',
                                         style: TextStyle(
-                                          fontSize: 10,
-                                          color: AppColors.textDisabled,
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
                                         ),
                                       ),
                                     ],
@@ -1824,14 +2262,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                           fontSize: 15,
                                           fontWeight: FontWeight.w700,
                                           color: AppColors.success,
+                                          fontFeatures: AppTokens.tabularFigures,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
                                         tx.hasSplits ? '${tx.splits.length} split payments' : 'No reimbursements yet',
                                         style: const TextStyle(
-                                          fontSize: 10,
-                                          color: AppColors.textDisabled,
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
                                         ),
                                       ),
                                     ],
@@ -1864,7 +2303,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                         CurrencyFormatter.format(tx.netAmount),
                                         style: TextStyle(
                                           fontSize: 20,
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: AppTokens.tabularFigures,
                                           color: tx.netAmount == 0 ? AppColors.success : AppColors.primaryLight,
                                         ),
                                       ),
@@ -1872,7 +2312,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                       const Text(
                                         'Actual amount deducted from budget',
                                         style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: 12,
                                           color: AppColors.textSecondary,
                                         ),
                                       ),
@@ -1885,45 +2325,33 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                     decoration: BoxDecoration(
                                       color: AppColors.success.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(8),
+                                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                                       border: Border.all(color: AppColors.success.withValues(alpha: 0.5)),
                                     ),
-                                    child: const Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          'Fully Reimbursed',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.success,
-                                          ),
-                                        ),
-                                        SizedBox(height: 2),
-                                        Text(
-                                          'No impact on your budget',
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            color: AppColors.success,
-                                          ),
-                                        ),
-                                      ],
+                                    child: const Text(
+                                      'Fully Reimbursed',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.success,
+                                      ),
                                     ),
                                   )
                                 else if (tx.hasSplits)
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                     decoration: BoxDecoration(
                                       color: AppColors.surface,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                                       border: Border.all(color: AppColors.border),
                                     ),
                                     child: Text(
-                                      'Your share: ${CurrencyFormatter.format(tx.netAmount)}',
+                                      'Share: ${CurrencyFormatter.format(tx.netAmount)}',
                                       style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
                                         color: AppColors.textSecondary,
+                                        fontFeatures: AppTokens.tabularFigures,
                                       ),
                                     ),
                                   ),
@@ -1958,9 +2386,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 child: Text(
                                   '${tx.splits.length}',
                                   style: const TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textSecondary,
+                                    fontFeatures: AppTokens.tabularFigures,
                                   ),
                                 ),
                               ),
@@ -1969,10 +2398,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           if (tx.netAmount > 0)
                             TextButton.icon(
                               onPressed: () => _showAddOrEditSplitModal(context, tx),
-                              icon: const Icon(Icons.add, size: 16),
+                              icon: const Icon(Icons.add_rounded, size: 16),
                               label: const Text('Add Split'),
                               style: TextButton.styleFrom(
-                                foregroundColor: AppColors.primary,
+                                foregroundColor: AppColors.primaryLight,
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                               ),
                             ),
@@ -1985,22 +2414,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                         Container(
                           padding: const EdgeInsets.all(24),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceVariant.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+                            color: AppColors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                            border: Border.all(color: AppColors.border),
                           ),
                           child: Column(
                             children: [
                               const Icon(
                                 Icons.people_outline_rounded,
                                 size: 40,
-                                color: AppColors.textDisabled,
+                                color: AppColors.textMuted,
                               ),
                               const SizedBox(height: 10),
                               const Text(
                                 'No Split Payments Yet',
                                 style: TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 14,
                                   color: AppColors.textPrimary,
                                 ),
@@ -2012,21 +2441,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.textSecondary,
-                                  height: 1.4,
+                                  height: 1.45,
                                 ),
                               ),
                               const SizedBox(height: 16),
                               FilledButton.icon(
                                 onPressed: () => _showAddOrEditSplitModal(context, tx),
-                                icon: const Icon(Icons.add, size: 18),
+                                icon: const Icon(Icons.add_rounded, size: 18),
                                 label: const Text('Record Split / Reimbursement'),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
                               ),
                             ],
                           ),
@@ -2052,12 +2474,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(color: AppColors.primary),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                              foregroundColor: AppColors.primaryLight,
+                              side: const BorderSide(color: AppColors.primaryLight),
                             ),
                           ),
                         ],
@@ -2078,7 +2496,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceVariant,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
@@ -2089,8 +2507,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
             child: Text(
               split.paidBy.isNotEmpty ? split.paidBy[0].toUpperCase() : '?',
               style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryLight,
                 fontSize: 14,
               ),
             ),
@@ -2139,41 +2557,47 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GestureDetector(
+                  InkWell(
                     onTap: () => _showAddOrEditSplitModal(context, tx, splitToEdit: split),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: const Text(
                         'Edit',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                          color: AppColors.primaryLight,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  GestureDetector(
+                  const SizedBox(width: 8),
+                  InkWell(
                     onTap: () => _confirmDeleteSplit(context, tx, split),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      constraints: const BoxConstraints(minHeight: 36, minWidth: 44),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: const Text(
                         'Delete',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: AppColors.error,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -2217,33 +2641,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
               final notes = notesController.text.trim();
 
               if (rawAmount == null || rawAmount <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Reimbursement amount must be greater than 0'),
-                    backgroundColor: AppColors.error,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  'Reimbursement amount must be greater than 0.',
+                  tone: AppSnackBarTone.error,
                 );
                 return;
               }
 
               if (rawAmount > maxAllowed) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Amount exceeds remaining share of ${CurrencyFormatter.format(maxAllowed)}',
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  'Amount exceeds remaining share of ${CurrencyFormatter.format(maxAllowed)}.',
+                  tone: AppSnackBarTone.error,
                 );
                 return;
               }
 
               if (paidBy.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Please enter who paid (friend or company)'),
-                    backgroundColor: AppColors.error,
-                  ),
+                AppSnackBar.show(
+                  context,
+                  'Enter who reimbursed this expense.',
+                  tone: AppSnackBarTone.error,
                 );
                 return;
               }
@@ -2272,20 +2691,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
 
               if (error != null) {
                 setModalState(() => isSubmitting = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(error), backgroundColor: AppColors.error),
-                );
+                AppSnackBar.show(context, error, tone: AppSnackBarTone.error);
                 return;
               }
 
               Navigator.pop(modalCtx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isEditing ? 'Split payment updated successfully' : 'Split payment recorded successfully',
-                  ),
-                  backgroundColor: AppColors.success,
-                ),
+              AppSnackBar.show(
+                context,
+                isEditing ? 'Split payment updated.' : 'Split payment recorded.',
+                tone: AppSnackBarTone.success,
               );
             }
 
@@ -2383,7 +2797,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
                         labelText: 'Paid / Reimbursed By',
-                        hintText: 'e.g. Alex, Office, Sarah',
+                        hintText: 'Person or company name',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -2400,25 +2814,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: isSubmitting ? null : submit,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
                         child: isSubmitting
                             ? const SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.white,
+                                  color: AppColors.onPrimary,
                                 ),
                               )
                             : Text(
                                 isEditing ? 'Save Changes' : 'Save Split Payment',
-                                style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
                       ),
                     ),
@@ -2458,7 +2864,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogCtx, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.errorFill,
+              foregroundColor: AppColors.onError,
+            ),
             child: const Text('Delete Record'),
           ),
         ],
@@ -2469,11 +2878,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
 
     final error = await ref.read(transactionProvider.notifier).deleteSplit(tx.id, split.id);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error ?? 'Split payment deleted successfully'),
-        backgroundColor: error != null ? AppColors.error : AppColors.success,
-      ),
+    AppSnackBar.show(
+      context,
+      error ?? 'Split payment deleted.',
+      tone: error != null ? AppSnackBarTone.error : AppSnackBarTone.success,
     );
   }
 }
@@ -2487,24 +2895,32 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Filter $label',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        child: AnimatedContainer(
+          duration: AppTokens.durationOf(context, AppTokens.motionFast),
+          constraints: const BoxConstraints(minHeight: 40),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: selected ? Colors.white : AppColors.textSecondary,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppColors.onPrimary : AppColors.textSecondary,
+            ),
           ),
         ),
       ),
@@ -2527,33 +2943,40 @@ class _CategorySelectChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (color != null) ...[
-              CircleAvatar(radius: 6, backgroundColor: color),
-              const SizedBox(width: 8),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: selected ? Colors.white : AppColors.textSecondary,
-              ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Select category $label',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (color != null) ...[
+                CircleAvatar(radius: 5, backgroundColor: color),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.onPrimary : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2571,59 +2994,94 @@ class _CategoryFilterChip extends StatelessWidget {
     required this.onSelected,
   });
 
+  String get _displayLabel {
+    if (selectedId == null) return 'Category';
+    for (final c in categories) {
+      if (c.id == selectedId) return c.name as String;
+    }
+    return 'Category';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => showModalBottomSheet(
-        context: context,
-        backgroundColor: AppColors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        builder: (_) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('All Categories'),
-                onTap: () { Navigator.pop(context); onSelected(null); },
-              ),
-              ...categories.map((c) => ListTile(
-                leading: CircleAvatar(radius: 8, backgroundColor: c.colorValue),
-                title: Text(c.name),
-                onTap: () { Navigator.pop(context); onSelected(c.id); },
-              )),
-            ],
+    final isSelected = selectedId != null;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: 'Category filter: $_displayLabel',
+      child: InkWell(
+        onTap: () => showModalBottomSheet(
+          context: context,
+          backgroundColor: AppColors.surface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppTokens.radiusSheet),
+            ),
           ),
-        ),
-      ),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selectedId != null ? AppColors.primary : AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selectedId != null ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Category',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: selectedId != null ? Colors.white : AppColors.textSecondary,
+          builder: (sheetCtx) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    title: const Text('All Categories'),
+                    trailing: selectedId == null
+                        ? const Icon(Icons.check_rounded, color: AppColors.primaryLight)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      onSelected(null);
+                    },
+                  ),
+                  ...categories.map((c) => ListTile(
+                    leading: CircleAvatar(radius: 8, backgroundColor: c.colorValue),
+                    title: Text(c.name),
+                    trailing: selectedId == c.id
+                        ? const Icon(Icons.check_rounded, color: AppColors.primaryLight)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      onSelected(c.id);
+                    },
+                  )),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.arrow_drop_down,
-                size: 16,
-                color: selectedId != null ? Colors.white : AppColors.textSecondary),
-          ],
+          ),
+        ),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        child: AnimatedContainer(
+          duration: AppTokens.durationOf(context, AppTokens.motionFast),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary : AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _displayLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.onPrimary : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 18,
+                color: isSelected ? AppColors.onPrimary : AppColors.textSecondary,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2645,56 +3103,65 @@ class _DateFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: 'Date filter: $label',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        child: AnimatedContainer(
+          duration: AppTokens.durationOf(context, AppTokens.motionFast),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary : AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.border,
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.calendar_today,
-              size: 12,
-              color: isSelected ? Colors.white : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: isSelected ? Colors.white : AppColors.textSecondary,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.calendar_today_rounded,
+                size: 14,
+                color: isSelected ? AppColors.onPrimary : AppColors.textSecondary,
               ),
-            ),
-            if (isSelected && onClear != null) ...[
               const SizedBox(width: 6),
-              GestureDetector(
-                onTap: () {
-                  onClear!();
-                },
-                child: const Icon(
-                  Icons.close,
-                  size: 14,
-                  color: Colors.white,
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.onPrimary : AppColors.textSecondary,
                 ),
               ),
-            ] else ...[
-              const SizedBox(width: 4),
-              Icon(
-                Icons.arrow_drop_down,
-                size: 16,
-                color: isSelected ? Colors.white : AppColors.textSecondary,
-              ),
+              if (isSelected && onClear != null) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: onClear,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+                  child: const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: AppColors.onPrimary,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.arrow_drop_down_rounded,
+                  size: 18,
+                  color: isSelected ? AppColors.onPrimary : AppColors.textSecondary,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -2726,33 +3193,37 @@ class _SortFilterChip extends StatelessWidget {
 
     return PopupMenuButton<MapEntry<String, String>>(
       onSelected: (entry) => onSelected(entry.key, entry.value),
-      offset: const Offset(0, 40),
+      offset: const Offset(0, 44),
       color: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      itemBuilder: (context) => [
-        const PopupMenuItem(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      itemBuilder: (context) => const [
+        PopupMenuItem(
           value: MapEntry('date', 'desc'),
           child: Text('Newest', style: TextStyle(color: AppColors.textPrimary)),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: MapEntry('date', 'asc'),
           child: Text('Oldest', style: TextStyle(color: AppColors.textPrimary)),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: MapEntry('amount', 'desc'),
           child: Text('Highest', style: TextStyle(color: AppColors.textPrimary)),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: MapEntry('amount', 'asc'),
           child: Text('Lowest', style: TextStyle(color: AppColors.textPrimary)),
         ),
       ],
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        duration: AppTokens.durationOf(context, AppTokens.motionFast),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: isCustom ? AppColors.primary : AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
           border: Border.all(
             color: isCustom ? AppColors.primary : AppColors.border,
           ),
@@ -2761,24 +3232,24 @@ class _SortFilterChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.sort,
-              size: 12,
-              color: isCustom ? Colors.white : AppColors.textSecondary,
+              Icons.sort_rounded,
+              size: 14,
+              color: isCustom ? AppColors.onPrimary : AppColors.textSecondary,
             ),
             const SizedBox(width: 6),
             Text(
               _label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: isCustom ? Colors.white : AppColors.textSecondary,
+                fontWeight: isCustom ? FontWeight.w700 : FontWeight.w500,
+                color: isCustom ? AppColors.onPrimary : AppColors.textSecondary,
               ),
             ),
             const SizedBox(width: 4),
             Icon(
-              Icons.arrow_drop_down,
-              size: 16,
-              color: isCustom ? Colors.white : AppColors.textSecondary,
+              Icons.arrow_drop_down_rounded,
+              size: 18,
+              color: isCustom ? AppColors.onPrimary : AppColors.textSecondary,
             ),
           ],
         ),
@@ -2793,7 +3264,7 @@ class _WeekStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   const _WeekStickyHeaderDelegate({required this.label});
 
-  static const double _height = 40.0;
+  static const double _height = 42.0;
 
   @override
   double get minExtent => _height;
@@ -2804,13 +3275,14 @@ class _WeekStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     return Container(
+      height: _height,
       color: AppColors.background,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
-          Expanded(
+          const Expanded(
             child: Divider(
-              color: AppColors.border.withValues(alpha: 0.8),
+              color: AppColors.border,
               thickness: 1.0,
               endIndent: 10,
             ),
@@ -2819,25 +3291,21 @@ class _WeekStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.surfaceVariant,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.border,
-                width: 0.8,
-              ),
+              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+              border: Border.all(color: AppColors.border),
             ),
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textSecondary,
-                letterSpacing: 0.2,
               ),
             ),
           ),
-          Expanded(
+          const Expanded(
             child: Divider(
-              color: AppColors.border.withValues(alpha: 0.8),
+              color: AppColors.border,
               thickness: 1.0,
               indent: 10,
             ),
@@ -2849,11 +3317,5 @@ class _WeekStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_WeekStickyHeaderDelegate old) => old.label != label;
-}
-
-/// Marker object — kept for compatibility, no longer used in the sliver list.
-class _WeekSeparatorItem {
-  final String label;
-  const _WeekSeparatorItem({required this.label});
 }
 

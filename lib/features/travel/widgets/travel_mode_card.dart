@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/features/travel/models/travel_model.dart';
 import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
+import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
+import 'package:expense_tracker/shared/widgets/app_snackbar.dart';
 
 /// Interactive Travel Mode toggle card.
-/// When enabled, all new expenses (email & manual) are routed directly
-/// into the Travel category and bypass AI auto-categorization.
+/// When enabled, new expenses route directly to Travel and skip auto-tagging.
 class TravelModeCard extends ConsumerWidget {
   const TravelModeCard({super.key});
 
@@ -24,23 +26,16 @@ class TravelModeCard extends ConsumerWidget {
 
     if (!context.mounted) return;
     if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err), backgroundColor: AppColors.error),
-      );
+      AppSnackBar.show(context, err, tone: AppSnackBarTone.error);
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          nextValue
-              ? 'Travel Mode ON — new expenses go directly to Travel'
-              : 'Travel Mode OFF — AI auto-categorization resumed',
-        ),
-        backgroundColor:
-            nextValue ? AppColors.travel : AppColors.surfaceHighlight,
-        behavior: SnackBarBehavior.floating,
-      ),
+    AppSnackBar.show(
+      context,
+      nextValue
+          ? 'Travel Mode on: new expenses go directly to Travel.'
+          : 'Travel Mode off: auto-categorization resumed.',
+      tone: nextValue ? AppSnackBarTone.travel : AppSnackBarTone.neutral,
     );
   }
 
@@ -55,14 +50,18 @@ class TravelModeCard extends ConsumerWidget {
       backgroundColor: AppColors.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTokens.radiusSheet),
+        ),
       ),
       builder: (sheetCtx) => Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           20,
           20,
-          20 + MediaQuery.of(sheetCtx).viewInsets.bottom,
+          20 +
+              MediaQuery.of(sheetCtx).viewInsets.bottom +
+              MediaQuery.of(sheetCtx).padding.bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -73,9 +72,12 @@ class TravelModeCard extends ConsumerWidget {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.flight_takeoff_rounded,
-                        color: AppColors.travel, size: 20),
-                    SizedBox(width: 8),
+                    Icon(
+                      Icons.flight_takeoff_rounded,
+                      color: AppColors.travel,
+                      size: 20,
+                    ),
+                    SizedBox(width: AppTokens.spaceSm),
                     Text(
                       'Trip Label (Optional)',
                       style: TextStyle(
@@ -87,17 +89,18 @@ class TravelModeCard extends ConsumerWidget {
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Close',
                   onPressed: () => Navigator.pop(sheetCtx),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             const Text(
-              'New expenses while Travel Mode is active will be tagged with this trip name in their notes.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              'Expenses recorded while Travel Mode is active will be tagged with this trip name.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppTokens.spaceLg),
             TextField(
               controller: controller,
               autofocus: true,
@@ -106,11 +109,14 @@ class TravelModeCard extends ConsumerWidget {
               decoration: const InputDecoration(
                 labelText: 'Trip Name',
                 hintText: 'e.g. Tokyo Trip, Bali Getaway',
-                prefixIcon: Icon(Icons.luggage_rounded,
-                    color: AppColors.travel, size: 18),
+                prefixIcon: Icon(
+                  Icons.luggage_rounded,
+                  color: AppColors.travel,
+                  size: 18,
+                ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppTokens.spaceMd),
             Row(
               children: [
                 if (mode.tripName != null && mode.tripName!.isNotEmpty) ...[
@@ -124,11 +130,7 @@ class TravelModeCard extends ConsumerWidget {
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textSecondary,
-                        side: const BorderSide(color: AppColors.border),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                        minimumSize: const Size(0, 48),
                       ),
                       child: const Text('Clear'),
                     ),
@@ -147,16 +149,10 @@ class TravelModeCard extends ConsumerWidget {
                     },
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.travel,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      foregroundColor: AppColors.onTravel,
+                      minimumSize: const Size(0, 48),
                     ),
-                    child: const Text(
-                      'Save Label',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                    child: const Text('Save Label'),
                   ),
                 ),
               ],
@@ -170,60 +166,48 @@ class TravelModeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final modeAsync = ref.watch(travelModeProvider);
+    final animDuration = AppTokens.durationOf(context, AppTokens.motionNormal);
 
     return modeAsync.when(
-      loading: () => const SkeletonBox(height: 76, borderRadius: 18),
-      error: (_, __) => const SizedBox.shrink(),
+      loading: () => const SkeletonBox(
+        height: 80,
+        borderRadius: AppTokens.radiusLg,
+      ),
+      error: (err, _) => AppErrorWidget(
+        error: err,
+        label: 'Could not load Travel Mode status.',
+        onRetry: () => ref.read(travelModeProvider.notifier).load(),
+      ),
       data: (mode) {
         final isOn = mode.enabled;
 
         return AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+          duration: animDuration,
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(AppTokens.radiusLg),
             border: Border.all(
               color: isOn
-                  ? AppColors.travel.withValues(alpha: 0.65)
+                  ? AppColors.travel.withValues(alpha: 0.7)
                   : AppColors.border,
               width: isOn ? 1.3 : 1.0,
             ),
-            gradient: isOn
-                ? LinearGradient(
-                    colors: [
-                      AppColors.travel.withValues(alpha: 0.16),
-                      AppColors.surface,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            boxShadow: isOn
-                ? [
-                    BoxShadow(
-                      color: AppColors.travel.withValues(alpha: 0.14),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
+                  Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
                       color: isOn
-                          ? AppColors.travel.withValues(alpha: 0.22)
+                          ? AppColors.travel.withValues(alpha: 0.16)
                           : AppColors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                       border: Border.all(
                         color: isOn
                             ? AppColors.travel.withValues(alpha: 0.5)
@@ -235,11 +219,10 @@ class TravelModeCard extends ConsumerWidget {
                           ? Icons.flight_takeoff_rounded
                           : Icons.flight_rounded,
                       size: 20,
-                      color:
-                          isOn ? AppColors.travel : AppColors.textSecondary,
+                      color: isOn ? AppColors.travel : AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppTokens.spaceMd),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,39 +232,37 @@ class TravelModeCard extends ConsumerWidget {
                             const Text(
                               'Travel Mode',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
+                            const SizedBox(width: AppTokens.spaceSm),
+                            Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
                                 color: isOn
-                                    ? AppColors.travel.withValues(alpha: 0.2)
+                                    ? AppColors.travel.withValues(alpha: 0.16)
                                     : AppColors.surfaceVariant,
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius:
+                                    BorderRadius.circular(AppTokens.radiusSm),
                                 border: Border.all(
                                   color: isOn
-                                      ? AppColors.travel
+                                      ? AppColors.travel.withValues(alpha: 0.7)
                                       : AppColors.border,
-                                  width: 0.8,
                                 ),
                               ),
                               child: Text(
                                 isOn ? 'ACTIVE' : 'OFF',
                                 style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.5,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
                                   color: isOn
                                       ? AppColors.travel
-                                      : AppColors.textDisabled,
+                                      : AppColors.textMuted,
                                 ),
                               ),
                             ),
@@ -291,92 +272,94 @@ class TravelModeCard extends ConsumerWidget {
                         Text(
                           isOn
                               ? 'All new expenses → Travel (AI skipped)'
-                              : 'Auto-assign all new expenses to Travel',
+                              : 'Auto-assign new expenses to Travel',
                           style: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: AppColors.textSecondary,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Switch.adaptive(
-                    value: isOn,
-                    activeThumbColor: AppColors.travel,
-                    activeTrackColor:
-                        AppColors.travel.withValues(alpha: 0.35),
-                    inactiveThumbColor: AppColors.textSecondary,
-                    inactiveTrackColor: AppColors.surfaceVariant,
-                    onChanged: (val) => _handleToggle(context, ref, val),
+                  Semantics(
+                    toggled: isOn,
+                    label: 'Toggle Travel Mode',
+                    child: Switch.adaptive(
+                      value: isOn,
+                      activeThumbColor: AppColors.travel,
+                      activeTrackColor: AppColors.travel.withValues(alpha: 0.35),
+                      inactiveThumbColor: AppColors.textSecondary,
+                      inactiveTrackColor: AppColors.surfaceVariant,
+                      onChanged: (val) => _handleToggle(context, ref, val),
+                    ),
                   ),
                 ],
               ),
-
-              // Trip label bar when Travel Mode is ON
               AnimatedCrossFade(
-                duration: const Duration(milliseconds: 250),
+                duration: animDuration,
                 crossFadeState: isOn
                     ? CrossFadeState.showFirst
                     : CrossFadeState.showSecond,
                 firstChild: Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _showTripNameSheet(context, ref, mode),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceVariant
-                                  .withValues(alpha: 0.75),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color:
-                                    AppColors.travel.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.luggage_rounded,
-                                  size: 14,
-                                  color: AppColors.travel,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    mode.tripName != null &&
-                                            mode.tripName!.isNotEmpty
-                                        ? 'Trip Tag: ${mode.tripName}'
-                                        : 'Add optional trip tag (e.g. Tokyo Trip)',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: mode.tripName != null
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: mode.tripName != null
-                                          ? AppColors.textPrimary
-                                          : AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.edit_outlined,
-                                  size: 13,
-                                  color: AppColors.travel,
-                                ),
-                              ],
-                            ),
+                  padding: const EdgeInsets.only(top: AppTokens.spaceMd),
+                  child: Semantics(
+                    button: true,
+                    label: 'Edit optional trip tag',
+                    child: InkWell(
+                      onTap: () => _showTripNameSheet(context, ref, mode),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: AppTokens.minTapTarget,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius:
+                              BorderRadius.circular(AppTokens.radiusMd),
+                          border: Border.all(
+                            color: AppColors.travel.withValues(alpha: 0.45),
                           ),
                         ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.luggage_rounded,
+                              size: 16,
+                              color: AppColors.travel,
+                            ),
+                            const SizedBox(width: AppTokens.spaceSm),
+                            Expanded(
+                              child: Text(
+                                mode.tripName != null &&
+                                        mode.tripName!.isNotEmpty
+                                    ? 'Trip Tag: ${mode.tripName}'
+                                    : 'Add optional trip tag (e.g. Tokyo Trip)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: mode.tripName != null
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: mode.tripName != null
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.edit_outlined,
+                              size: 16,
+                              color: AppColors.travel,
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 secondChild: const SizedBox.shrink(),

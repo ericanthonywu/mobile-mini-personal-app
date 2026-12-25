@@ -64,6 +64,7 @@ class TransactionModel {
   final String id;
   final int amount; // IDR integer, original amount recorded by BCA / manual entry
   final DateTime transactionDate; // WIB, stored without timezone
+  final DateTime? budgetDate; // Optional WIB date overriding which budget period this counts toward
   final String merchant;
   final String transactionType;
   final String notes;
@@ -84,6 +85,7 @@ class TransactionModel {
     required this.id,
     required this.amount,
     required this.transactionDate,
+    this.budgetDate,
     required this.merchant,
     required this.transactionType,
     required this.notes,
@@ -98,6 +100,18 @@ class TransactionModel {
     int? netAmount,
     this.splits = const [],
   }) : netAmount = netAmount ?? amount;
+
+  /// Effective date used for weekly & monthly budget accounting.
+  DateTime get effectiveBudgetDate => budgetDate ?? transactionDate;
+
+  /// Whether this transaction counts toward a different calendar day than its transaction date.
+  bool get hasBudgetOverride {
+    final b = budgetDate;
+    if (b == null) return false;
+    final bl = b.toLocal();
+    final tl = transactionDate.toLocal();
+    return bl.year != tl.year || bl.month != tl.month || bl.day != tl.day;
+  }
 
   /// Original BCA amount recorded on e-statement (same as amount).
   int get originalAmount => amount;
@@ -132,6 +146,9 @@ class TransactionModel {
       id: json['id'] as String,
       amount: rawAmount,
       transactionDate: DateTime.parse(json['transaction_date'] as String),
+      budgetDate: json['budget_date'] != null
+          ? DateTime.parse(json['budget_date'] as String)
+          : null,
       merchant: json['merchant'] as String? ?? '',
       transactionType: json['transaction_type'] as String? ?? '',
       notes: json['notes'] as String? ?? '',
@@ -150,6 +167,9 @@ class TransactionModel {
 
   TransactionModel copyWith({
     int? amount,
+    DateTime? transactionDate,
+    DateTime? budgetDate,
+    bool clearBudgetDate = false,
     String? categoryId,
     String? categoryName,
     String? categoryColor,
@@ -173,7 +193,8 @@ class TransactionModel {
     return TransactionModel(
       id: id,
       amount: nextAmount,
-      transactionDate: transactionDate,
+      transactionDate: transactionDate ?? this.transactionDate,
+      budgetDate: clearBudgetDate ? null : (budgetDate ?? this.budgetDate),
       merchant: merchant,
       transactionType: transactionType,
       notes: notes,

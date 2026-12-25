@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:expense_tracker/core/router/app_router.dart';
 import 'package:expense_tracker/core/utils/widget_service.dart';
+import 'package:expense_tracker/core/theme/app_colors.dart';
 import 'package:expense_tracker/core/theme/app_theme.dart';
 import 'package:expense_tracker/features/auth/providers/auth_provider.dart';
 import 'package:expense_tracker/features/budget/providers/budget_provider.dart';
@@ -67,7 +68,7 @@ class ExpenseTrackerApp extends ConsumerWidget {
     return Container(
       // Dark background behind everything — prevents white flash
       // during iOS overscroll bounce at the native layer.
-      color: const Color(0xFF0D0D0D),
+      color: AppColors.background,
       child: MaterialApp.router(
         title: "Eric's Expense Tracker",
         debugShowCheckedModeBanner: false,

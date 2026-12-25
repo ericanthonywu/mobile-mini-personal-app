@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:expense_tracker/core/theme/app_colors.dart';
+import 'package:expense_tracker/core/theme/app_tokens.dart';
 import 'package:expense_tracker/core/utils/currency_formatter.dart';
 import 'package:expense_tracker/features/travel/models/travel_model.dart';
 import 'package:expense_tracker/features/travel/providers/travel_provider.dart';
@@ -12,11 +13,8 @@ import 'package:expense_tracker/features/transactions/providers/transaction_prov
 import 'package:expense_tracker/shared/widgets/app_error_widget.dart';
 import 'package:expense_tracker/shared/widgets/app_skeleton.dart';
 
-/// Dashboard widget displaying:
-/// - Total Travel expenses THIS YEAR (YTD)
-/// - Interactive Monthly Breakdown bar chart (showing which months had travel expenses)
-/// - Interactive Yearly History bar chart (multi-year comparison)
-/// - Tappable active-month chips that jump straight into filtered Travel transactions
+/// Travel expenses card showing YTD totals, monthly breakdown bar chart,
+/// yearly history comparison, and tappable active-month chips.
 class TravelExpenseWidget extends ConsumerStatefulWidget {
   const TravelExpenseWidget({super.key});
 
@@ -26,7 +24,6 @@ class TravelExpenseWidget extends ConsumerStatefulWidget {
 }
 
 class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
-  /// 'monthly' | 'yearly'
   String _chartTab = 'monthly';
 
   void _openMonthTransactions(
@@ -36,7 +33,8 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
   ) {
     HapticFeedback.selectionClick();
     final start = DateTime(data.selectedYear, monthItem.month, 1, 0, 0, 0);
-    final end = DateTime(data.selectedYear, monthItem.month + 1, 0, 23, 59, 59, 999);
+    final end =
+        DateTime(data.selectedYear, monthItem.month + 1, 0, 23, 59, 59, 999);
     ref.read(transactionProvider.notifier).applyFilters(
           TransactionFilters(
             categoryId: data.categoryId.isNotEmpty ? data.categoryId : null,
@@ -55,9 +53,13 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
     final analyticsAsync = ref.watch(travelAnalyticsProvider(selectedYear));
 
     return analyticsAsync.when(
-      loading: () => const SkeletonBox(height: 330, borderRadius: 20),
+      loading: () => const SkeletonBox(
+        height: 320,
+        borderRadius: AppTokens.radiusLg,
+      ),
       error: (e, _) => AppErrorWidget(
         error: e,
+        label: 'Could not load travel analytics.',
         onRetry: () => ref.invalidate(travelAnalyticsProvider(selectedYear)),
       ),
       data: (data) => _buildCard(context, data),
@@ -66,159 +68,86 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
 
   Widget _buildCard(BuildContext context, TravelAnalyticsModel data) {
     final canGoNextYear = data.selectedYear < data.currentYear;
+    final switchDuration = AppTokens.durationOf(context, AppTokens.motionNormal);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppTokens.spaceXl),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.travel.withValues(alpha: 0.35),
-        ),
-        gradient: LinearGradient(
-          colors: [
-            AppColors.surface,
-            AppColors.travel.withValues(alpha: 0.06),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ────────────────────────────────────────────────────────
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: AppColors.travel.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(
-                      Icons.luggage_rounded,
-                      size: 16,
-                      color: AppColors.travel,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Travel Expenses',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        '${data.currentYear} Year-to-Date',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              TextButton.icon(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  context.push('/travel');
-                },
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                label: const Text('Details'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.travel,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // ── THIS YEAR Hero Total ──────────────────────────────────────────
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.travel.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'THIS YEAR (${data.currentYear})',
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              color: AppColors.travel,
+                    const Icon(
+                      Icons.luggage_rounded,
+                      size: 18,
+                      color: AppColors.travel,
+                    ),
+                    const SizedBox(width: AppTokens.spaceSm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Travel Expenses',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                        ),
-                        if (data.thisYearSharePercent > 0) ...[
-                          const SizedBox(width: 8),
                           Text(
-                            '${data.thisYearSharePercent}% of annual spend',
+                            '${data.currentYear} Year-to-Date',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: AppColors.textSecondary,
                             ),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      CurrencyFormatter.format(data.thisYearTotal),
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
-                            letterSpacing: -0.6,
-                          ),
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppTokens.spaceLg),
 
-          // ── Compact Metric Pills ──────────────────────────────────────────
+          // YTD Total + Share
+          Text(
+            CurrencyFormatter.format(data.thisYearTotal),
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                  fontFeatures: AppTokens.tabularFigures,
+                ),
+          ),
+          if (data.thisYearSharePercent > 0) ...[
+            const SizedBox(height: 2),
+            Text(
+              '${data.thisYearSharePercent}% of ${data.currentYear} total spend',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFeatures: AppTokens.tabularFigures,
+                  ),
+            ),
+          ],
+          const SizedBox(height: AppTokens.spaceMd),
+
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: AppTokens.spaceSm,
+            runSpacing: AppTokens.spaceSm,
             children: [
               _MetricPill(
                 icon: Icons.receipt_outlined,
@@ -233,109 +162,112 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
               if (data.allTimeTotal > data.thisYearTotal)
                 _MetricPill(
                   icon: Icons.history_rounded,
-                  text: 'All-time: ${CurrencyFormatter.compact(data.allTimeTotal)}',
+                  text:
+                      'All-time ${CurrencyFormatter.compact(data.allTimeTotal)}',
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTokens.spaceLg),
           const Divider(color: AppColors.divider, height: 1),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppTokens.spaceMd),
 
-          // ── Chart Tab Switcher + Year Selector ────────────────────────────
+          // Chart Tab Switcher + Year Navigator
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ChartTabPill(
-                      label: 'By Month',
-                      selected: _chartTab == 'monthly',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _chartTab = 'monthly');
-                      },
-                    ),
-                    _ChartTabPill(
-                      label: 'Yearly History',
-                      selected: _chartTab == 'yearly',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _chartTab = 'yearly');
-                      },
-                    ),
-                  ],
-                ),
-              ),
-
-              if (_chartTab == 'monthly')
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceVariant,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.border.withValues(alpha: 0.7),
-                    ),
+                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          ref.read(selectedTravelYearProvider.notifier).state =
-                              data.selectedYear - 1;
-                        },
-                      ),
-                      Text(
-                        '${data.selectedYear}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                      Expanded(
+                        child: _ChartTabPill(
+                          label: 'By Month',
+                          selected: _chartTab == 'monthly',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _chartTab = 'monthly');
+                          },
                         ),
                       ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: canGoNextYear
-                              ? AppColors.textPrimary
-                              : AppColors.textDisabled,
+                      Expanded(
+                        child: _ChartTabPill(
+                          label: 'Yearly History',
+                          selected: _chartTab == 'yearly',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _chartTab = 'yearly');
+                          },
                         ),
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        onPressed: canGoNextYear
-                            ? () {
-                                HapticFeedback.selectionClick();
-                                ref
-                                    .read(selectedTravelYearProvider.notifier)
-                                    .state = data.selectedYear + 1;
-                              }
-                            : null,
                       ),
                     ],
                   ),
                 ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+          if (_chartTab == 'monthly') ...[
+            const SizedBox(height: AppTokens.spaceMd),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                    tooltip: 'Previous travel year',
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      ref.read(selectedTravelYearProvider.notifier).state =
+                          data.selectedYear - 1;
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '${data.selectedYear}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                        fontFeatures: AppTokens.tabularFigures,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: canGoNextYear
+                          ? AppColors.textPrimary
+                          : AppColors.textDisabled,
+                    ),
+                    tooltip: 'Next travel year',
+                    onPressed: canGoNextYear
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            ref
+                                .read(selectedTravelYearProvider.notifier)
+                                .state = data.selectedYear + 1;
+                          }
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppTokens.spaceLg),
 
-          // ── Chart Body ────────────────────────────────────────────────────
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
+            duration: switchDuration,
             child: _chartTab == 'monthly'
                 ? _buildMonthlyChartSection(context, data)
                 : _buildYearlyChartSection(context, data),
@@ -357,31 +289,29 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+          color: AppColors.surfaceVariant,
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: AppColors.border),
         ),
         child: Column(
           children: [
             const Icon(
               Icons.flight_land_rounded,
               size: 32,
-              color: AppColors.textDisabled,
+              color: AppColors.textMuted,
             ),
             const SizedBox(height: 8),
             Text(
               'No travel expenses in ${data.selectedYear}',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Enable Travel Mode before your next trip to log all travel spending automatically.',
+            Text(
+              'Turn on Travel Mode before your next trip to log travel spending automatically.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
@@ -402,28 +332,26 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
             children: [
               Text(
                 '${data.selectedYear} Total Travel',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
               ),
               Text(
                 CurrencyFormatter.format(data.selectedYearTotal),
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.travel,
+                  fontFeatures: AppTokens.tabularFigures,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppTokens.spaceMd),
         ],
 
-        // 12-Month Bar Chart
         SizedBox(
-          height: 165,
+          height: 172,
           child: BarChart(
             BarChartData(
               alignment: BarChartAlignment.spaceAround,
@@ -433,8 +361,8 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 drawVerticalLine: false,
                 horizontalInterval: interval,
                 getDrawingHorizontalLine: (_) => const FlLine(
-                  color: AppColors.border,
-                  strokeWidth: 0.5,
+                  color: AppColors.divider,
+                  strokeWidth: 1,
                 ),
               ),
               borderData: FlBorderData(show: false),
@@ -442,13 +370,14 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 44,
+                    reservedSize: 48,
                     interval: interval,
                     getTitlesWidget: (val, _) => Text(
                       CurrencyFormatter.compact(val.toInt()),
                       style: const TextStyle(
-                        fontSize: 9,
-                        color: AppColors.textDisabled,
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                   ),
@@ -456,7 +385,7 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 22,
+                    reservedSize: 24,
                     getTitlesWidget: (val, _) {
                       final idx = val.toInt();
                       if (idx < 0 || idx >= data.monthlyBreakdown.length) {
@@ -465,16 +394,16 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                       final m = data.monthlyBreakdown[idx];
                       final hasSpend = m.totalSpent > 0;
                       return Padding(
-                        padding: const EdgeInsets.only(top: 5),
+                        padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          m.shortName,
+                          m.shortName[0],
                           style: TextStyle(
-                            fontSize: 9,
+                            fontSize: 11,
                             fontWeight:
                                 hasSpend ? FontWeight.w700 : FontWeight.w400,
                             color: hasSpend
                                 ? AppColors.travel
-                                : AppColors.textDisabled,
+                                : AppColors.textMuted,
                           ),
                         ),
                       );
@@ -491,7 +420,8 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
               barGroups: data.monthlyBreakdown.asMap().entries.map((entry) {
                 final idx = entry.key;
                 final m = entry.value;
-                final isPeak = data.peakMonth?.month == m.month && m.totalSpent > 0;
+                final isPeak =
+                    data.peakMonth?.month == m.month && m.totalSpent > 0;
 
                 return BarChartGroupData(
                   x: idx,
@@ -502,23 +432,15 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(5),
                       ),
-                      gradient: m.totalSpent > 0
-                          ? LinearGradient(
-                              colors: isPeak
-                                  ? [AppColors.travel, const Color(0xFFFFD166)]
-                                  : [
-                                      AppColors.travel.withValues(alpha: 0.75),
-                                      AppColors.travelLight,
-                                    ],
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                            )
-                          : null,
-                      color: m.totalSpent > 0 ? null : Colors.transparent,
+                      color: m.totalSpent > 0
+                          ? (isPeak
+                              ? AppColors.travelLight
+                              : AppColors.travel)
+                          : Colors.transparent,
                       backDrawRodData: BackgroundBarChartRodData(
                         show: true,
                         toY: maxY,
-                        color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+                        color: AppColors.surfaceVariant,
                       ),
                     ),
                   ],
@@ -539,8 +461,9 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                       '${m.transactionCount} tx',
                       const TextStyle(
                         color: AppColors.textPrimary,
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     );
                   },
@@ -549,79 +472,88 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppTokens.spaceLg),
 
-        // ── Active Travel Months Breakdown Chips ──────────────────────────
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               'Travel Months in ${data.selectedYear}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
             ),
-            const Text(
-              'Tap to view expenses',
-              style: TextStyle(fontSize: 10, color: AppColors.textDisabled),
+            Text(
+              'Tap to filter',
+              style: Theme.of(context).textTheme.labelSmall,
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppTokens.spaceSm),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppTokens.spaceSm,
+          runSpacing: AppTokens.spaceSm,
           children: activeMonths.map((m) {
             final isPeak = data.peakMonth?.month == m.month;
-            return InkWell(
-              onTap: () => _openMonthTransactions(context, data, m),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: isPeak
-                      ? AppColors.travel.withValues(alpha: 0.16)
-                      : AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isPeak
-                        ? AppColors.travel.withValues(alpha: 0.6)
-                        : AppColors.border,
+            return Semantics(
+              button: true,
+              label:
+                  'Filter ${m.monthName} ${data.selectedYear} travel expenses',
+              child: InkWell(
+                onTap: () => _openMonthTransactions(context, data, m),
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      m.shortName,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: isPeak
-                            ? AppColors.travel
-                            : AppColors.textPrimary,
-                      ),
+                  decoration: BoxDecoration(
+                    color: isPeak
+                        ? AppColors.travel.withValues(alpha: 0.14)
+                        : AppColors.surfaceVariant,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    border: Border.all(
+                      color: isPeak
+                          ? AppColors.travel.withValues(alpha: 0.6)
+                          : AppColors.border,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      CurrencyFormatter.compact(m.totalSpent),
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        m.shortName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isPeak
+                              ? AppColors.travel
+                              : AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '(${m.transactionCount})',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: AppColors.textSecondary,
+                      const SizedBox(width: 6),
+                      Text(
+                        CurrencyFormatter.compact(m.totalSpent),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        '(${m.transactionCount})',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          fontFeatures: AppTokens.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -644,27 +576,29 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+          color: AppColors.surfaceVariant,
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: AppColors.border),
         ),
-        child: const Column(
+        child: Column(
           children: [
-            Icon(Icons.timeline_rounded, size: 32, color: AppColors.textDisabled),
-            SizedBox(height: 8),
+            const Icon(
+              Icons.timeline_rounded,
+              size: 32,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 8),
             Text(
               'No yearly travel history yet',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
-              'Your annual travel spending history will appear here once recorded.',
+              'Annual travel totals will appear once travel expenses are logged.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
@@ -683,7 +617,7 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: 165,
+          height: 172,
           child: BarChart(
             BarChartData(
               alignment: BarChartAlignment.spaceAround,
@@ -693,8 +627,8 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 drawVerticalLine: false,
                 horizontalInterval: interval,
                 getDrawingHorizontalLine: (_) => const FlLine(
-                  color: AppColors.border,
-                  strokeWidth: 0.5,
+                  color: AppColors.divider,
+                  strokeWidth: 1,
                 ),
               ),
               borderData: FlBorderData(show: false),
@@ -702,13 +636,14 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 44,
+                    reservedSize: 48,
                     interval: interval,
                     getTitlesWidget: (val, _) => Text(
                       CurrencyFormatter.compact(val.toInt()),
                       style: const TextStyle(
-                        fontSize: 9,
-                        color: AppColors.textDisabled,
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     ),
                   ),
@@ -716,7 +651,7 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    reservedSize: 22,
+                    reservedSize: 24,
                     getTitlesWidget: (val, _) {
                       final idx = val.toInt();
                       if (idx < 0 || idx >= history.length) {
@@ -725,17 +660,18 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                       final item = history[idx];
                       final isSelected = item.year == data.selectedYear;
                       return Padding(
-                        padding: const EdgeInsets.only(top: 5),
+                        padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           '${item.year}',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: isSelected
-                                ? FontWeight.w800
+                                ? FontWeight.w700
                                 : FontWeight.w500,
                             color: isSelected
                                 ? AppColors.travel
                                 : AppColors.textSecondary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                       );
@@ -753,23 +689,22 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                 final idx = entry.key;
                 final item = entry.value;
                 final isSelected = item.year == data.selectedYear;
-
                 return BarChartGroupData(
                   x: idx,
                   barRods: [
                     BarChartRodData(
                       toY: item.totalSpent.toDouble(),
-                      width: history.length <= 4 ? 32 : 20,
+                      width: history.length <= 4 ? 30 : 20,
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(6),
                       ),
                       color: isSelected
                           ? AppColors.travel
-                          : AppColors.primary.withValues(alpha: 0.7),
+                          : AppColors.secondary.withValues(alpha: 0.75),
                       backDrawRodData: BackgroundBarChartRodData(
                         show: true,
                         toY: maxY,
-                        color: AppColors.surfaceVariant.withValues(alpha: 0.7),
+                        color: AppColors.surfaceVariant,
                       ),
                     ),
                   ],
@@ -789,8 +724,9 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                       '${y.activeMonths} mo · ${y.transactionCount} tx',
                       const TextStyle(
                         color: AppColors.textPrimary,
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: AppTokens.tabularFigures,
                       ),
                     );
                   },
@@ -799,52 +735,53 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppTokens.spaceLg),
 
-        // Yearly History Rows (tappable to drill into that year's monthly chart)
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               'Annual History',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
+                  ),
             ),
             Text(
               'Tap a year for monthly view',
-              style: TextStyle(fontSize: 10, color: AppColors.textDisabled),
+              style: Theme.of(context).textTheme.labelSmall,
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppTokens.spaceSm),
         ...history.reversed.map((y) {
           final isSelected = y.year == data.selectedYear;
           return Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: AppTokens.spaceSm),
             child: InkWell(
               onTap: () {
                 HapticFeedback.selectionClick();
                 ref.read(selectedTravelYearProvider.notifier).state = y.year;
                 setState(() => _chartTab = 'monthly');
               },
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
               child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: AppTokens.minTapTarget,
+                ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 9,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? AppColors.travel.withValues(alpha: 0.12)
-                      : AppColors.surfaceVariant.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(10),
+                      : AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                   border: Border.all(
                     color: isSelected
-                        ? AppColors.travel.withValues(alpha: 0.5)
-                        : AppColors.border.withValues(alpha: 0.6),
+                        ? AppColors.travel.withValues(alpha: 0.55)
+                        : AppColors.border,
                   ),
                 ),
                 child: Row(
@@ -855,8 +792,9 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                         Text(
                           '${y.year}',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
+                            fontFeatures: AppTokens.tabularFigures,
                             color: isSelected
                                 ? AppColors.travel
                                 : AppColors.textPrimary,
@@ -866,18 +804,18 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1.5,
+                              horizontal: 6,
+                              vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.travel.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(5),
+                              color: AppColors.travel.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               'YTD',
                               style: TextStyle(
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                                 color: AppColors.travel,
                               ),
                             ),
@@ -887,8 +825,9 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                         Text(
                           '${y.activeMonths} mo · ${y.transactionCount} tx',
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: AppColors.textSecondary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                       ],
@@ -898,16 +837,17 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                         Text(
                           CurrencyFormatter.format(y.totalSpent),
                           style: const TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
+                            fontFeatures: AppTokens.tabularFigures,
                           ),
                         ),
                         const SizedBox(width: 4),
                         const Icon(
                           Icons.chevron_right_rounded,
-                          size: 16,
-                          color: AppColors.textDisabled,
+                          size: 18,
+                          color: AppColors.textMuted,
                         ),
                       ],
                     ),
@@ -924,12 +864,10 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
   static double _calculateNiceInterval(double maxVal) {
     if (maxVal <= 0) return 1.0;
     final targetInterval = maxVal / 4;
-    final magnitude = math
-        .pow(10, (math.log(targetInterval) / math.ln10).floor())
-        .toDouble();
+    final magnitude =
+        math.pow(10, (math.log(targetInterval) / math.ln10).floor()).toDouble();
     final fraction = targetInterval / magnitude;
-
-    double niceFraction;
+    final double niceFraction;
     if (fraction <= 1.0) {
       niceFraction = 1.0;
     } else if (fraction <= 2.5) {
@@ -939,7 +877,6 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
     } else {
       niceFraction = 10.0;
     }
-
     return niceFraction * magnitude;
   }
 }
@@ -953,23 +890,24 @@ class _MetricPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceVariant.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+        color: AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: AppColors.travel),
-          const SizedBox(width: 5),
+          Icon(icon, size: 14, color: AppColors.travel),
+          const SizedBox(width: 6),
           Text(
             text,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
+              fontFeatures: AppTokens.tabularFigures,
             ),
           ),
         ],
@@ -991,21 +929,28 @@ class _ChartTabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.travel : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.black : AppColors.textSecondary,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        child: AnimatedContainer(
+          duration: AppTokens.durationOf(context, AppTokens.motionFast),
+          constraints: const BoxConstraints(minHeight: 38),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.travel : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: selected ? AppColors.onTravel : AppColors.textSecondary,
+            ),
           ),
         ),
       ),

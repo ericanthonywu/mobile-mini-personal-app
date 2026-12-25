@@ -105,7 +105,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Average Monthly Spending'), findsOneWidget);
-    expect(find.text('AVG MONTHLY'), findsOneWidget);
     expect(find.text('/ month'), findsOneWidget);
 
     // Tap 'Daily' mode
