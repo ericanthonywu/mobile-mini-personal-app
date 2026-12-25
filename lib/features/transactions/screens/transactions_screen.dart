@@ -1455,7 +1455,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                           context: context,
                           initialDate: selectedDate,
                           firstDate: DateTime(2020),
-                          lastDate: DateTime.now(),
+                          lastDate: DateTime(2100, 12, 31),
                           builder: (context, child) => Theme(
                             data: Theme.of(context).copyWith(
                               colorScheme: const ColorScheme.dark(
@@ -1506,7 +1506,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
                                 context: context,
                                 initialDate: selectedBudgetDate ?? selectedDate,
                                 firstDate: DateTime(2020),
-                                lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+                                lastDate: DateTime(2100, 12, 31),
                                 builder: (pickerCtx, child) => Theme(
                                   data: Theme.of(pickerCtx).copyWith(
                                     colorScheme: const ColorScheme.dark(
@@ -1763,13 +1763,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
       builder: (sheetCtx) => StatefulBuilder(
         builder: (modalContext, setModalState) {
           Future<void> pickDate() async {
-            final now = DateTime.now();
-            final lastDate = selectedDate.isAfter(now) ? selectedDate : now;
             final picked = await showDatePicker(
               context: modalContext,
               initialDate: selectedDate,
               firstDate: DateTime(2020),
-              lastDate: lastDate,
+              lastDate: DateTime(2100, 12, 31),
               builder: (pickerCtx, child) => Theme(
                 data: Theme.of(pickerCtx).copyWith(
                   colorScheme: const ColorScheme.dark(
@@ -1833,7 +1831,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> with Au
               context: modalContext,
               initialDate: selectedBudgetDate ?? selectedDate,
               firstDate: DateTime(2020),
-              lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+              lastDate: DateTime(2100, 12, 31),
               builder: (pickerCtx, child) => Theme(
                 data: Theme.of(pickerCtx).copyWith(
                   colorScheme: const ColorScheme.dark(

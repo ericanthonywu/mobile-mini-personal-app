@@ -67,7 +67,6 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
   }
 
   Widget _buildCard(BuildContext context, TravelAnalyticsModel data) {
-    final canGoNextYear = data.selectedYear < data.currentYear;
     final switchDuration = AppTokens.durationOf(context, AppTokens.motionNormal);
 
     return Container(
@@ -243,22 +242,17 @@ class _TravelExpenseWidgetState extends ConsumerState<TravelExpenseWidget> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: canGoNextYear
-                          ? AppColors.textPrimary
-                          : AppColors.textDisabled,
+                      color: AppColors.textPrimary,
                     ),
                     tooltip: 'Next travel year',
-                    onPressed: canGoNextYear
-                        ? () {
-                            HapticFeedback.selectionClick();
-                            ref
-                                .read(selectedTravelYearProvider.notifier)
-                                .state = data.selectedYear + 1;
-                          }
-                        : null,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      ref.read(selectedTravelYearProvider.notifier).state =
+                          data.selectedYear + 1;
+                    },
                   ),
                 ],
               ),
